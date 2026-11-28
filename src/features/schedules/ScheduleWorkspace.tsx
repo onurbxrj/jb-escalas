@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useCallback, useMemo, useState } from 'react'
 import { Button, IconButton, Segmented, Select } from '@/components/ui'
-import { WEEKDAY_SHORT, eachDay, weekdayMon0 } from '@/domain/calculations/dates'
+import { WEEKDAY_SHORT, eachDay, weekdayMon0, dm } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
 import { computeImpact, coverageSummary } from '@/domain/scheduling/insights'
 import type { Entry, ScheduleContext } from '@/domain/scheduling/types'
@@ -14,7 +14,6 @@ import { Legend, ScheduleGrid } from './ScheduleGrid'
 import type { Density, GridEmployee } from './ScheduleGrid'
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
-const dm = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 export interface WorkspaceProps {
   employees: GridEmployee[]

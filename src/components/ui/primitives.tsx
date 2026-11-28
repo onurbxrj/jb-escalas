@@ -221,29 +221,3 @@ export function Segmented<T extends string>({
     </div>
   )
 }
-
-export function Tabs<T extends string>({
-  value,
-  tabs,
-  onChange,
-}: {
-  value: T
-  tabs: { value: T; label: string }[]
-  onChange: (v: T) => void
-}) {
-  return (
-    <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
-      {tabs.map((t) => (
-        <button
-          key={t.value}
-          role="tab"
-          aria-selected={value === t.value}
-          onClick={() => onChange(t.value)}
-          className={cx('-mb-px border-b-2 px-3 py-2 text-body', value === t.value ? 'border-brand font-semibold' : 'border-transparent text-muted-strong hover:text-fg')}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  )
-}

@@ -67,5 +67,10 @@ export function expandToFullWeeks(start: DateStr, end: DateStr): { start: DateSt
   return { start: startOfWeek(start), end: endOfWeek(end) }
 }
 
+/** "2026-03-02" -> "02/03". */
+export const dm = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
+/** "2026-03-02" -> "02/03/2026". */
+export const dmy = (d: DateStr) => `${dm(d)}/${d.slice(0, 4)}`
+
 export const WEEKDAY_LABELS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
 export const WEEKDAY_SHORT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']

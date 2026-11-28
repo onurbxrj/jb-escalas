@@ -32,6 +32,9 @@
 ## Cobertura dos cenários TEST-xxx
 Unitários: 003–015, 021–023, 025, 026–029 (e 016, 024 no validador). Banco: 001, 002, 017, 018, 019, 020, 030, 031, 032, 033. E2E: fluxo completo de aprovação, bloqueio por regra não validada, isolamento do gestor (inclui tentativa de abrir/exportar escala de outra loja), simulador, celular, exportações com leitura dos arquivos baixados.
 
+## Revisão KISS/YAGNI (2026-11-28)
+Código morto e duplicações removidos sem alterar requisitos (detalhes em `DECISIONS.md` nº 27). Verificado: typecheck, lint, `npm test`, `test:audit`, `test:db`, `test:e2e`, `test:visual` e `build` passando.
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).

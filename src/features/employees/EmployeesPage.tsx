@@ -6,9 +6,9 @@ import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { formatDuration } from '@/domain/calculations/time'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
-import { friendlyError, supabase } from '@/lib/supabase'
+import { friendlyError } from '@/lib/supabase'
 import { todayInSaoPaulo } from '@/lib/today'
-import { listEmployees, listUnavailability } from '@/services/db'
+import { listEmployees, listUnavailability, setEmployeeStatus } from '@/services/db'
 import type { EmployeeRow, UnavailabilityRow } from '@/services/db'
 import { AbsencesDialog, KIND_LABEL, ScheduleDialog, TransferDialog } from './EmployeeDialogs'
 import { EmployeeForm } from './EmployeeForm'
@@ -196,8 +196,7 @@ export function EmployeesPage() {
         onConfirm={async () => {
           if (!toggle) return
           try {
-            const { error } = await supabase.from('employees').update({ status: toggle.status === 'inativo' ? 'ativo' : 'inativo' }).eq('id', toggle.id)
-            if (error) throw error
+            await setEmployeeStatus(toggle.id, toggle.status === 'inativo' ? 'ativo' : 'inativo')
             toast.success(toggle.status === 'inativo' ? 'Funcionário reativado' : 'Funcionário inativado')
           } catch (e) {
             toast.error('Não foi possível alterar', friendlyError(e))

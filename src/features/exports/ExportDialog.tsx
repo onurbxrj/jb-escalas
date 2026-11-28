@@ -4,6 +4,7 @@ import { Alert, Button, Checkbox, Field, Input, Modal, Select, Skeleton, useToas
 import { buildDocument, filterDataset } from '@/domain/export/build'
 import type { ExportDataset, ExportFormat, ExportModelId, ExportOptions } from '@/domain/export/types'
 import { buildWhatsAppText } from '@/domain/export/whatsapp'
+import { statusUpper } from '@/domain/scheduling/labels'
 import { friendlyError } from '@/lib/supabase'
 import { printBlob, saveBlob, saveBlobs } from '@/services/export/download'
 import { PdfPreview } from './PdfPreview'
@@ -23,6 +24,10 @@ const FORMATS: { id: ExportFormat; label: string; icon: typeof FileText }[] = [
   { id: 'print', label: 'Imprimir', icon: Printer },
   { id: 'whatsapp', label: 'WhatsApp', icon: Share2 },
 ]
+
+/** A imagem precisa ser legível no celular: no máximo 8 dias por bloco e o mensal em retrato. */
+const docFor = (ds: ExportDataset, o: ExportOptions) =>
+  buildDocument(ds, o.format === 'png' ? { ...o, maxDayColumns: 8, orientation: o.model === 'mensal' ? 'portrait' : o.orientation } : o)
 
 type Preview =
   | { kind: 'loading' }
@@ -110,7 +115,7 @@ export function ExportDialog({
           }
           return alive && setPreview({ kind: 'xlsx', sheets: wb.worksheets.map((w) => ({ name: w.name, rows: w.rowCount })), table })
         }
-        const doc = buildDocument(dataset, o.format === 'png' ? { ...o, maxDayColumns: 8, orientation: o.model === 'mensal' ? 'portrait' : o.orientation } : o)
+        const doc = docFor(dataset, o)
         if (o.format === 'png') {
           const { renderPng } = await import('@/services/export/png')
           const pages = await renderPng(doc)
@@ -150,7 +155,7 @@ export function ExportDialog({
         toast.success('Excel gerado', 'Arquivo com as abas Escala, Detalhado, Resumo e Cobertura.')
       } else if (o.format === 'png') {
         const { renderPng } = await import('@/services/export/png')
-        const pages = await renderPng(buildDocument(dataset, { ...o, maxDayColumns: 8, orientation: o.model === 'mensal' ? 'portrait' : o.orientation }))
+        const pages = await renderPng(docFor(dataset, o))
         await saveBlobs(pages)
         toast.success(pages.length > 1 ? `${pages.length} imagens geradas` : 'Imagem gerada')
       } else {
@@ -265,7 +270,7 @@ export function ExportDialog({
 
         {/* pré-visualização */}
         <div className="flex min-h-[420px] flex-col gap-3">
-          {dataset.status !== 'aprovada' && <Alert tone="warn">Esta escala ainda não está aprovada: o documento sairá identificado como <strong>{dataset.status === 'rascunho' ? 'RASCUNHO' : dataset.status.replace('_', ' ').toUpperCase()}</strong>.</Alert>}
+          {dataset.status !== 'aprovada' && <Alert tone="warn">Esta escala ainda não está aprovada: o documento sairá identificado como <strong>{statusUpper(dataset.status)}</strong>.</Alert>}
           <div className="flex flex-wrap items-center justify-between gap-2 text-body">
             <span className="font-semibold">Pré-visualização</span>
             <span className="flex items-center gap-3 text-muted-strong">

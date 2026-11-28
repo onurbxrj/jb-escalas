@@ -1,8 +1,9 @@
 import type { Workbook, Worksheet } from 'exceljs'
 import { WEEKDAY_SHORT, eachDay, weekdayMon0 } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
-import { dmy, filterDataset, netMinutes } from '@/domain/export/build'
-import { STATUS_LABEL } from '@/domain/export/types'
+import { dmy } from '@/domain/calculations/dates'
+import { filterDataset, netMinutes } from '@/domain/export/build'
+import { statusUpper } from '@/domain/scheduling/labels'
 import type { ExportDataset, ExportOptions } from '@/domain/export/types'
 import type { Entry } from '@/domain/scheduling/types'
 
@@ -45,7 +46,7 @@ function titleRows(ws: Worksheet, ds: ExportDataset, o: ExportOptions, lastCol: 
   t.alignment = { vertical: 'middle' }
   ws.getRow(1).height = 26
   ws.mergeCells(2, 1, 2, lastCol)
-  ws.getCell(2, 1).value = `${ds.storeName} · Período ${dmy(o.from)} a ${dmy(o.to)} · Versão ${ds.version} · ${STATUS_LABEL[ds.status] ?? ds.status} · Emitida em ${dmy(ds.issuedAt)}`
+  ws.getCell(2, 1).value = `${ds.storeName} · Período ${dmy(o.from)} a ${dmy(o.to)} · Versão ${ds.version} · ${statusUpper(ds.status)} · Emitida em ${dmy(ds.issuedAt)}`
   ws.getCell(2, 1).font = { bold: true, size: 10 }
   ws.mergeCells(3, 1, 3, lastCol)
   ws.getCell(3, 1).value = 'Horário = entrada–saída (intervalo já descontado da jornada). FOLGA, FÉRIAS, AFASTAMENTO e INDISPONÍVEL são destacados por cor e por texto.'

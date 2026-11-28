@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Info, Loader2, X, XCircle } from 'lucide-react'
-import { cloneElement, createContext, useCallback, useContext, useId, useMemo, useRef, useState } from 'react'
-import type { ReactElement, ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Button, cx } from './primitives'
 
 /* ---------- Alertas ---------- */
@@ -110,23 +110,6 @@ export function EmptyState({ title, children, action }: { title: string; childre
       {children && <div className="mt-1 text-body text-muted-strong">{children}</div>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
-  )
-}
-
-/* ---------- Tooltip (CSS; aparece no hover e no foco) ---------- */
-export function Tooltip({ text, children }: { text: string; children: ReactElement<Record<string, unknown>> }) {
-  const id = useId()
-  return (
-    <span className="group relative inline-flex">
-      {cloneElement(children, { 'aria-describedby': id })}
-      <span
-        id={id}
-        role="tooltip"
-        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1 hidden w-max max-w-64 -translate-x-1/2 rounded-control bg-ink px-2 py-1 text-caption text-white shadow-overlay group-focus-within:block group-hover:block"
-      >
-        {text}
-      </span>
-    </span>
   )
 }
 

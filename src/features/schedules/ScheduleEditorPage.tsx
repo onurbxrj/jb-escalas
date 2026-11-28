@@ -1,5 +1,5 @@
 import { Check, Download, MoreHorizontal, Save, ShieldCheck, Undo2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '@/app/auth'
 import {
@@ -16,9 +16,10 @@ import {
   Textarea,
   useToast,
 } from '@/components/ui'
-import { dmy } from '@/domain/export/build'
+import { dm, dmy } from '@/domain/calculations/dates'
 import type { ExportModelId } from '@/domain/export/types'
-import { applyChange } from '@/domain/scheduling/insights'
+import { applyChange, changedKeys, swapEntries } from '@/domain/scheduling/insights'
+import { STATUS_LABEL } from '@/domain/scheduling/labels'
 import type { Entry, GenerationStatus } from '@/domain/scheduling/types'
 import { validateSchedule } from '@/domain/validation/validateSchedule'
 import { ExportDialog } from '@/features/exports/ExportDialog'
@@ -29,21 +30,19 @@ import { todayInSaoPaulo } from '@/lib/today'
 import { addUnavailability, listHolidays } from '@/services/db'
 import { buildExportDataset } from '@/services/export/dataset'
 import {
-  STATUS_LABEL,
   approveSchedule,
   cancelSchedule,
   createRevision,
   loadSchedule,
   persistValidation,
   saveEditedDraft,
+  sendToReview,
 } from '@/services/schedules'
-import { DiagnosticsPanel, GENERATION_LABEL } from './ScheduleParts'
+import { DiagnosticsPanel, GENERATION_LABEL, STATUS_TONE } from './ScheduleParts'
 import { ScheduleWorkspace } from './ScheduleWorkspace'
+import { useEntryHistory } from './useEntryHistory'
 
 const EDITABLE = ['rascunho', 'em_revisao']
-const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
-const keyOf = (e: Entry) => `${e.employeeId}|${e.date}`
-const sig = (e: Entry) => JSON.stringify([e.kind, e.shiftId ?? null, e.start ?? null, e.end ?? null, e.breakMinutes ?? null, e.note ?? null])
 
 export function ScheduleEditorPage() {
   const { id = '' } = useParams()
@@ -55,8 +54,7 @@ export function ScheduleEditorPage() {
   const q = useAsync(() => loadSchedule(id), [id])
   const holidaysQ = useAsync(listHolidays, [])
 
-  const [entries, setEntries] = useState<Entry[]>([])
-  const [history, setHistory] = useState<Entry[][]>([])
+  const { entries, change, undo, reset, canUndo } = useEntryHistory()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [approveOpen, setApproveOpen] = useState(false)
@@ -67,50 +65,29 @@ export function ScheduleEditorPage() {
   const [exportOpen, setExportOpen] = useState(params.get('exportar') === '1')
 
   useEffect(() => {
-    if (q.data) {
-      setEntries(q.data.entries)
-      setHistory([])
-    }
-  }, [q.data])
+    if (q.data) reset(q.data.entries)
+  }, [q.data, reset])
 
   const data = q.data
   const validation = useMemo(() => (data ? validateSchedule(data.ctx, entries, data.range) : null), [data, entries])
-  const dirtyKeys = useMemo(() => {
-    if (!data) return new Set<string>()
-    const saved = new Map(data.entries.map((e) => [keyOf(e), sig(e)]))
-    return new Set(entries.filter((e) => saved.get(keyOf(e)) !== sig(e)).map(keyOf))
-  }, [data, entries])
+  const dirtyKeys = useMemo(() => changedKeys(data?.entries ?? [], entries), [data, entries])
   const dirty = dirtyKeys.size > 0
 
-  const storeQ = useAsync(async () => {
-    if (!data) return null
-    const { data: st } = await supabase.from('stores').select('name').eq('id', data.schedule.store_id).single()
-    return st?.name ?? ''
-  }, [data?.schedule.store_id])
-
+  const storeName = lookups.stores.find((st) => st.id === data?.schedule.store_id)?.name ?? ''
   const dataset = useMemo(() => {
     if (!data || !validation) return null
     return buildExportDataset({
       loaded: data,
       entries,
       validation,
-      storeName: storeQ.data ?? '',
+      storeName,
       departments: lookups.departments,
       roles: lookups.roles,
       shifts: lookups.shifts,
       holidays: holidaysQ.data ?? [],
       today: todayInSaoPaulo(),
     })
-  }, [data, validation, entries, storeQ.data, lookups.departments, lookups.roles, lookups.shifts, holidaysQ.data])
-
-  const undo = useCallback(() => {
-    setHistory((h) => {
-      const prev = h[h.length - 1]
-      if (!prev) return h
-      setEntries(prev)
-      return h.slice(0, -1)
-    })
-  }, [])
+  }, [data, validation, entries, storeName, lookups.departments, lookups.roles, lookups.shifts, holidaysQ.data])
 
   // Ctrl+Z desfaz; aviso do navegador ao sair com alterações não salvas
   useEffect(() => {
@@ -149,7 +126,6 @@ export function ScheduleEditorPage() {
   const missingTotal = validation.deficits.reduce((sum, d) => sum + d.missing, 0)
   const rulesPending = ((s.rules_snapshot as { rules?: { rhValidated?: boolean }[] } | null)?.rules ?? []).some((r) => !r.rhValidated)
   const gen = GENERATION_LABEL[(s.generation_status as GenerationStatus) ?? 'viavel']
-  const storeName = storeQ.data ?? ''
   const holidayMap = new Map((holidaysQ.data ?? []).filter((h) => h.store_id === null || h.store_id === s.store_id).map((h) => [h.holiday_date, h.name]))
   const snapshot = { conflicts: validation.conflicts, deficits: validation.deficits, warnings: validation.warnings }
 
@@ -165,11 +141,6 @@ export function ScheduleEditorPage() {
     }
   }
 
-  const change = (next: Entry[]) => {
-    setHistory((h) => [...h.slice(-49), entries])
-    setEntries(next)
-  }
-
   const onApply = async (e: Entry, o: { registerUnavailability: boolean }) => {
     change(applyChange(entries, e))
     if (e.kind === 'indisponivel' && o.registerUnavailability) {
@@ -182,12 +153,7 @@ export function ScheduleEditorPage() {
     }
   }
 
-  const onSwap = (employeeId: string, date: string, otherId: string) => {
-    const a = entries.find((x) => x.employeeId === employeeId && x.date === date)
-    const b = entries.find((x) => x.employeeId === otherId && x.date === date)
-    if (!a || !b) return
-    change(entries.map((x) => (x === a ? { ...b, employeeId } : x === b ? { ...a, employeeId: otherId } : x)))
-  }
+  const onSwap = (employeeId: string, date: string, otherId: string) => change(swapEntries(entries, employeeId, date, otherId))
 
   /** Troca de loja: abre a escala vigente da loja escolhida (ou o assistente, se ainda não houver). */
   const switchStore = async (storeId: string) => {
@@ -210,12 +176,10 @@ export function ScheduleEditorPage() {
 
   const save = () =>
     run('save', async () => {
-      await saveEditedDraft(id, entries, data.names, data.ctx, snapshot)
+      await saveEditedDraft(id, entries, data, snapshot)
       toast.success('Rascunho salvo e validado')
       await q.reload()
     })
-
-  const statusTone = s.status === 'aprovada' ? 'ok' : EDITABLE.includes(s.status) ? 'warn' : 'neutral'
 
   return (
     <div className="space-y-4">
@@ -224,15 +188,15 @@ export function ScheduleEditorPage() {
         subtitle={`${dmy(s.period_start)} a ${dmy(s.period_end)} · versão ${s.version}`}
         actions={
           <>
-            <Badge tone={statusTone}>{STATUS_LABEL[s.status]}</Badge>
+            <Badge tone={STATUS_TONE[s.status] ?? 'neutral'}>{STATUS_LABEL[s.status]}</Badge>
             {editable && (
               <>
-                <Button onClick={undo} disabled={history.length === 0} aria-label="Desfazer última alteração" title="Desfazer (Ctrl+Z)">
+                <Button onClick={undo} disabled={!canUndo} aria-label="Desfazer última alteração" title="Desfazer (Ctrl+Z)">
                   <Undo2 className="size-4" aria-hidden /> <span className="max-sm:sr-only">Desfazer</span>
                 </Button>
                 <Button
                   loading={busy === 'validate'}
-                  onClick={() => run('validate', async () => { if (dirty) await saveEditedDraft(id, entries, data.names, data.ctx, snapshot); else await persistValidation(id, snapshot); toast.success(snapshot.conflicts.length ? 'Validação concluída com violações' : 'Validação concluída'); await q.reload() })}
+                  onClick={() => run('validate', async () => { if (dirty) await saveEditedDraft(id, entries, data, snapshot); else await persistValidation(id, snapshot); toast.success(snapshot.conflicts.length ? 'Validação concluída com violações' : 'Validação concluída'); await q.reload() })}
                 >
                   <ShieldCheck className="size-4" aria-hidden /> <span className="max-sm:sr-only">Validar</span>
                 </Button>
@@ -252,7 +216,7 @@ export function ScheduleEditorPage() {
               label="Mais ações"
               trigger={<MoreHorizontal className="size-5" aria-hidden />}
               items={[
-                ...(editable && s.status === 'rascunho' ? [{ label: 'Enviar para revisão', onSelect: () => void run('review', async () => { const { error: e } = await supabase.from('schedules').update({ status: 'em_revisao' }).eq('id', id); if (e) throw e; toast.success('Enviada para revisão'); await q.reload() }) }] : []),
+                ...(editable && s.status === 'rascunho' ? [{ label: 'Enviar para revisão', onSelect: () => void run('review', async () => { await sendToReview(id); toast.success('Enviada para revisão'); await q.reload() }) }] : []),
                 ...(editable && dirty ? [{ label: 'Descartar alterações não salvas', onSelect: () => setDiscardOpen(true) }] : []),
                 ...(editable ? [{ label: 'Cancelar escala', danger: true, onSelect: () => setCancelOpen(true) }] : []),
                 { label: 'Nova escala', onSelect: () => navigate('/escalas/nova') },
@@ -317,7 +281,7 @@ export function ScheduleEditorPage() {
       </Modal>
       <ConfirmDialog open={cancelOpen} danger title="Cancelar escala" message="A escala será marcada como cancelada e não poderá mais ser editada." confirmLabel="Cancelar escala" onCancel={() => setCancelOpen(false)} onConfirm={() => run('cancel', async () => { await cancelSchedule(id); setCancelOpen(false); toast.success('Escala cancelada'); await q.reload() })} />
       <ConfirmDialog open={revisionOpen} title="Criar nova versão" message="Será criado um novo rascunho a partir desta escala aprovada. A versão aprovada continua válida até a nova ser aprovada." confirmLabel="Criar versão" onCancel={() => setRevisionOpen(false)} onConfirm={() => run('revision', async () => { const nid = await createRevision(id); setRevisionOpen(false); toast.success('Nova versão criada'); navigate(`/escalas/${nid}`) })} />
-      <ConfirmDialog open={discardOpen} danger title="Descartar alterações" message={`As ${dirtyKeys.size} alterações não salvas serão perdidas.`} confirmLabel="Descartar" onCancel={() => setDiscardOpen(false)} onConfirm={() => { setEntries(data.entries); setHistory([]); setDiscardOpen(false) }} />
+      <ConfirmDialog open={discardOpen} danger title="Descartar alterações" message={`As ${dirtyKeys.size} alterações não salvas serão perdidas.`} confirmLabel="Descartar" onCancel={() => setDiscardOpen(false)} onConfirm={() => { reset(data.entries); setDiscardOpen(false) }} />
     </div>
   )
 }

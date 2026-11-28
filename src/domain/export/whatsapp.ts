@@ -1,7 +1,7 @@
-import { eachDay, weekdayMon0 } from '../calculations/dates'
-import { dm, filterDataset } from './build'
+import { dm, eachDay, weekdayMon0 } from '../calculations/dates'
+import { filterDataset } from './build'
 import type { ExportDataset, ExportOptions } from './types'
-import { STATUS_LABEL } from './types'
+import { statusUpper } from '../scheduling/labels'
 
 const WD = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
 
@@ -14,7 +14,7 @@ export function buildWhatsAppText(ds: ExportDataset, o: ExportOptions): string {
   const days = eachDay(o.from, o.to)
   const multi = days.length > 7
   const lines = ['ESCALA DE TRABALHO', ds.storeName, `Período: ${dm(o.from)} a ${dm(o.to)}`]
-  if (ds.status !== 'aprovada') lines.push(`⚠ ${STATUS_LABEL[ds.status] ?? ds.status.toUpperCase()} — sujeita a alteração`)
+  if (ds.status !== 'aprovada') lines.push(`⚠ ${statusUpper(ds.status)} — sujeita a alteração`)
   lines.push('')
   for (const emp of f.employees) {
     lines.push(`Funcionário: ${emp.name}`)

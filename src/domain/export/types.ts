@@ -104,11 +104,3 @@ export interface ExportDocument {
   paper: Paper
   orientation: Orientation
 }
-
-export const STATUS_LABEL: Record<string, string> = {
-  rascunho: 'RASCUNHO',
-  em_revisao: 'EM REVISÃO',
-  aprovada: 'APROVADA',
-  substituida: 'SUBSTITUÍDA',
-  cancelada: 'CANCELADA',
-}

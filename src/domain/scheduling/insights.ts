@@ -1,11 +1,10 @@
-import { WEEKDAY_LABELS, addDays, startOfWeek, weekdayMon0 } from '../calculations/dates'
+import { WEEKDAY_LABELS, addDays, startOfWeek, weekdayMon0, dm } from '../calculations/dates'
 import type { DateStr } from '../calculations/dates'
 import { computeCoverage, validateSchedule } from '../validation/validateSchedule'
 import type { DateRange } from '../validation/validateSchedule'
 import type { Entry, ScheduleContext, Violation } from './types'
 
 const net = (e: Entry) => (e.kind === 'trabalho' && e.start !== undefined && e.end !== undefined ? e.end - e.start - (e.breakMinutes ?? 0) : 0)
-const dm = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 export interface CoverageNumbers {
   required: number
@@ -32,6 +31,23 @@ export function applyChange(entries: Entry[], change: Entry): Entry[] {
   return found
     ? entries.map((e) => (e.employeeId === change.employeeId && e.date === change.date ? change : e))
     : [...entries, change]
+}
+
+/** Troca o dia de dois funcionários (cada um assume o lançamento do outro). Sem um dos dois, nada muda. */
+export function swapEntries(entries: Entry[], employeeId: string, date: DateStr, otherId: string): Entry[] {
+  const a = entries.find((x) => x.employeeId === employeeId && x.date === date)
+  const b = entries.find((x) => x.employeeId === otherId && x.date === date)
+  if (!a || !b) return entries
+  return entries.map((x) => (x === a ? { ...b, employeeId } : x === b ? { ...a, employeeId: otherId } : x))
+}
+
+const keyOf = (e: Entry) => `${e.employeeId}|${e.date}`
+const sig = (e: Entry) => JSON.stringify([e.kind, e.shiftId ?? null, e.start ?? null, e.end ?? null, e.breakMinutes ?? null, e.note ?? null])
+
+/** Células ("funcionário|data") que diferem da versão original: alterações manuais ainda não salvas. */
+export function changedKeys(original: Entry[], current: Entry[]): Set<string> {
+  const saved = new Map(original.map((e) => [keyOf(e), sig(e)]))
+  return new Set(current.filter((e) => saved.get(keyOf(e)) !== sig(e)).map(keyOf))
 }
 
 /** Consequências de uma edição: horas da semana, folgas, cobertura do dia e conflitos novos/resolvidos. */

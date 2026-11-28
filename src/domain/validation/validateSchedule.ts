@@ -1,4 +1,4 @@
-import { addDays, eachDay, isSunday, weekdayMon0, WEEKDAY_LABELS } from '../calculations/dates'
+import { addDays, eachDay, isSunday, weekdayMon0, WEEKDAY_LABELS, dm } from '../calculations/dates'
 import type { DateStr } from '../calculations/dates'
 import type {
   Coverage,
@@ -69,10 +69,6 @@ function effective(e: Entry, shiftById: Map<string, Shift>): Effective | undefin
   return { start, end, breakMinutes, net: end - start - breakMinutes }
 }
 
-function fmt(d: DateStr) {
-  return `${d.slice(8, 10)}/${d.slice(5, 7)}`
-}
-
 /** Valida um funcionário. Usado pela validação geral e pelo motor (fonte única das regras). */
 export function validateEmployee(
   ctx: ScheduleContext,
@@ -91,7 +87,7 @@ export function validateEmployee(
         code: 'DUPLICADO',
         employeeId: emp.id,
         date: e.date,
-        message: `${emp.name} está alocado mais de uma vez em ${fmt(e.date)}.`,
+        message: `${emp.name} está alocado mais de uma vez em ${dm(e.date)}.`,
       })
     }
     seen.add(e.date)
@@ -113,7 +109,7 @@ export function validateEmployee(
         code: 'SEM_REGRA',
         employeeId: emp.id,
         date: d,
-        message: `Não há regra trabalhista vigente em ${fmt(d)} para ${emp.name}.`,
+        message: `Não há regra trabalhista vigente em ${dm(d)} para ${emp.name}.`,
       })
     }
     return r
@@ -127,26 +123,26 @@ export function validateEmployee(
       out.push({ code: 'INATIVO', employeeId: emp.id, date: d, message: `${emp.name} está inativo e não pode ser escalado.` })
     }
     if (absent(d)) {
-      out.push({ code: 'AUSENCIA', employeeId: emp.id, date: d, message: `${emp.name} está em férias, afastado ou indisponível em ${fmt(d)}.` })
+      out.push({ code: 'AUSENCIA', employeeId: emp.id, date: d, message: `${emp.name} está em férias, afastado ou indisponível em ${dm(d)}.` })
     }
     if (emp.fixedDaysOff.includes(weekdayMon0(d))) {
-      out.push({ code: 'FOLGA_FIXA', employeeId: emp.id, date: d, message: `${fmt(d)} (${WEEKDAY_LABELS[weekdayMon0(d)]}) é folga fixa de ${emp.name}.` })
+      out.push({ code: 'FOLGA_FIXA', employeeId: emp.id, date: d, message: `${dm(d)} (${WEEKDAY_LABELS[weekdayMon0(d)]}) é folga fixa de ${emp.name}.` })
     }
     if (e.shiftId && !shiftById.has(e.shiftId)) {
-      out.push({ code: 'TURNO_INEXISTENTE', employeeId: emp.id, date: d, message: `O turno de ${emp.name} em ${fmt(d)} não existe nesta loja.` })
+      out.push({ code: 'TURNO_INEXISTENTE', employeeId: emp.id, date: d, message: `O turno de ${emp.name} em ${dm(d)} não existe nesta loja.` })
     } else if (e.shiftId && emp.allowedShiftIds.length > 0 && !emp.allowedShiftIds.includes(e.shiftId)) {
-      out.push({ code: 'TURNO_NAO_PERMITIDO', employeeId: emp.id, date: d, message: `${emp.name} não pode trabalhar neste turno em ${fmt(d)}.` })
+      out.push({ code: 'TURNO_NAO_PERMITIDO', employeeId: emp.id, date: d, message: `${emp.name} não pode trabalhar neste turno em ${dm(d)}.` })
     }
     const ef = effective(e, shiftById)
     const rule = ruleAt(d)
     if (!ef) {
-      out.push({ code: 'TURNO_INEXISTENTE', employeeId: emp.id, date: d, message: `${emp.name} está sem turno ou horário em ${fmt(d)}.` })
+      out.push({ code: 'TURNO_INEXISTENTE', employeeId: emp.id, date: d, message: `${emp.name} está sem turno ou horário em ${dm(d)}.` })
     } else if (rule) {
       if (ef.net > rule.dailyMaxMinutes) {
-        out.push({ code: 'HORAS_DIA', employeeId: emp.id, date: d, message: `${emp.name} excede a jornada diária máxima em ${fmt(d)}.` })
+        out.push({ code: 'HORAS_DIA', employeeId: emp.id, date: d, message: `${emp.name} excede a jornada diária máxima em ${dm(d)}.` })
       }
       if (ef.breakMinutes < rule.minBreakMinutes) {
-        out.push({ code: 'INTERVALO', employeeId: emp.id, date: d, message: `Intervalo de ${emp.name} em ${fmt(d)} é menor que o mínimo.` })
+        out.push({ code: 'INTERVALO', employeeId: emp.id, date: d, message: `Intervalo de ${emp.name} em ${dm(d)} é menor que o mínimo.` })
       }
     }
   }
@@ -159,17 +155,17 @@ export function validateEmployee(
     const workDays = days.filter(isWork)
     const minutes = workDays.reduce((sum, d) => sum + (eff(d)?.net ?? 0), 0)
     if (workDays.length > rule.workDays) {
-      out.push({ code: 'DIAS_SEMANA', employeeId: emp.id, date: ws, message: `${emp.name} trabalha ${workDays.length} dias na semana de ${fmt(ws)} (máximo ${rule.workDays}).` })
+      out.push({ code: 'DIAS_SEMANA', employeeId: emp.id, date: ws, message: `${emp.name} trabalha ${workDays.length} dias na semana de ${dm(ws)} (máximo ${rule.workDays}).` })
     }
     const cap = Math.min(emp.weeklyMinutes, rule.weeklyMaxMinutes)
     if (minutes > cap) {
-      out.push({ code: 'HORAS_SEMANA', employeeId: emp.id, date: ws, message: `${emp.name} excede a jornada semanal na semana de ${fmt(ws)} (sem hora extra).` })
+      out.push({ code: 'HORAS_SEMANA', employeeId: emp.id, date: ws, message: `${emp.name} excede a jornada semanal na semana de ${dm(ws)} (sem hora extra).` })
     }
     if (rule.requireConsecutiveDaysOff && workDays.length === rule.workDays) {
       const offIdx = days.map((d, i) => (isWork(d) ? -1 : i)).filter((i) => i >= 0)
       const consecutive = offIdx.every((v, i) => i === 0 || v === (offIdx[i - 1] ?? -9) + 1)
       if (!consecutive && !days.some(absent)) {
-        out.push({ code: 'FOLGAS_NAO_CONSECUTIVAS', employeeId: emp.id, date: ws, message: `As folgas de ${emp.name} na semana de ${fmt(ws)} devem ser consecutivas.` })
+        out.push({ code: 'FOLGAS_NAO_CONSECUTIVAS', employeeId: emp.id, date: ws, message: `As folgas de ${emp.name} na semana de ${dm(ws)} devem ser consecutivas.` })
       }
     }
   }
@@ -188,7 +184,7 @@ export function validateEmployee(
         // o primeiro dia trabalhado do período prolonga a sequência e também é violação.
         if (rule && run > rule.maxConsecutiveDays && d >= range.rangeStart && !reported) {
           reported = true
-          out.push({ code: 'CONSECUTIVOS', employeeId: emp.id, date: d, message: `${emp.name} passa de ${rule.maxConsecutiveDays} dias seguidos de trabalho em ${fmt(d)}.` })
+          out.push({ code: 'CONSECUTIVOS', employeeId: emp.id, date: d, message: `${emp.name} passa de ${rule.maxConsecutiveDays} dias seguidos de trabalho em ${dm(d)}.` })
         }
       } else {
         run = 0
@@ -206,7 +202,7 @@ export function validateEmployee(
     if (!rule) continue
     const rest = today.start + DAY_MIN - prev.end
     if (rest < rule.minRestBetweenShiftsMinutes) {
-      out.push({ code: 'DESCANSO', employeeId: emp.id, date: d, message: `${emp.name} tem descanso menor que o mínimo entre ${fmt(addDays(d, -1))} e ${fmt(d)}.` })
+      out.push({ code: 'DESCANSO', employeeId: emp.id, date: d, message: `${emp.name} tem descanso menor que o mínimo entre ${dm(addDays(d, -1))} e ${dm(d)}.` })
     }
   }
 
@@ -220,7 +216,7 @@ export function validateEmployee(
       if (!isWork(addDays(d, -7 * i))) allWorked = false
     }
     if (allWorked) {
-      out.push({ code: 'DOMINGO', employeeId: emp.id, date: d, message: `${emp.name} trabalharia ${rule.sundayOffEveryWeeks} domingos seguidos (até ${fmt(d)}); é preciso folgar em um deles.` })
+      out.push({ code: 'DOMINGO', employeeId: emp.id, date: d, message: `${emp.name} trabalharia ${rule.sundayOffEveryWeeks} domingos seguidos (até ${dm(d)}); é preciso folgar em um deles.` })
     }
   }
 

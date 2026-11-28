@@ -118,6 +118,9 @@ export const saveEmployee = async (id: string | null, v: EmployeeInput) =>
     ? unwrap(await supabase.from('employees').update(v).eq('id', id).select())
     : unwrap(await supabase.from('employees').insert(v).select())
 
+export const setEmployeeStatus = async (id: string, status: 'ativo' | 'inativo') =>
+  unwrap(await supabase.from('employees').update({ status }).eq('id', id).select('id'))
+
 export const listUnavailability = async (employeeId?: string) => {
   const q = supabase.from('employee_unavailability').select('*').order('start_date', { ascending: false })
   return unwrap(await (employeeId ? q.eq('employee_id', employeeId) : q))

@@ -2,12 +2,13 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Badge, Button, EmptyState, ErrorBox, PageHeader, Select, TableSkeleton, tableCls } from '@/components/ui'
-import { dmy } from '@/domain/scheduling/documents'
+import { dmy } from '@/domain/calculations/dates'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
-import { STATUS_LABEL, listSchedules } from '@/services/schedules'
+import { STATUS_LABEL } from '@/domain/scheduling/labels'
+import { listSchedules } from '@/services/schedules'
+import { STATUS_TONE } from './ScheduleParts'
 
-const TONE = { rascunho: 'warn', em_revisao: 'info', aprovada: 'ok', substituida: 'neutral', cancelada: 'neutral' } as const
 
 export function SchedulesPage() {
   const [params, setParams] = useSearchParams()
@@ -48,7 +49,7 @@ export function SchedulesPage() {
                   <td className={tableCls.td}><Link to={`/escalas/${s.id}`} className="font-medium underline">{storeName(s.store_id)}</Link></td>
                   <td className={tableCls.td}>{dmy(s.period_start)} a {dmy(s.period_end)}</td>
                   <td className={tableCls.td}>v{s.version}</td>
-                  <td className={tableCls.td}><Badge tone={TONE[s.status as keyof typeof TONE]}>{STATUS_LABEL[s.status]}</Badge></td>
+                  <td className={tableCls.td}><Badge tone={STATUS_TONE[s.status]}>{STATUS_LABEL[s.status]}</Badge></td>
                   <td className={tableCls.td}>
                     {!s.validated_at && ['rascunho', 'em_revisao'].includes(s.status) ? <Badge tone="warn">Validação pendente</Badge> : null}{' '}
                     {s.hard_violation_count > 0 && <Badge tone="danger">{s.hard_violation_count} violação(ões)</Badge>}{' '}

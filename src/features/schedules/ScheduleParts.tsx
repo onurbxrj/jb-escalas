@@ -3,6 +3,9 @@ import type { Tone } from '@/components/ui'
 import type { DateStr } from '@/domain/calculations/dates'
 import type { Deficit, GenerationStatus, Violation, Warning } from '@/domain/scheduling/types'
 
+/** Cor do selo de situação da escala (rótulos em `domain/scheduling/labels`). */
+export const STATUS_TONE: Record<string, Tone> = { rascunho: 'warn', em_revisao: 'info', aprovada: 'ok', substituida: 'neutral', cancelada: 'neutral' }
+
 export const GENERATION_LABEL: Record<GenerationStatus, { label: string; tone: Tone }> = {
   viavel: { label: 'Viável — cobertura atendida', tone: 'ok' },
   deficit_operacional: { label: 'Escala válida com déficit operacional', tone: 'warn' },

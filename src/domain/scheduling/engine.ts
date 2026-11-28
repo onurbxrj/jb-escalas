@@ -1,10 +1,4 @@
-import {
-  addDays,
-  eachDay,
-  expandToFullWeeks,
-  isSunday,
-  weekdayMon0,
-} from '../calculations/dates'
+import { addDays, eachDay, expandToFullWeeks, isSunday, weekdayMon0, dm } from '../calculations/dates'
 import type { DateStr } from '../calculations/dates'
 import {
   computeCoverage,
@@ -39,7 +33,6 @@ const SCORE_IDLE_DAY = 5
 const byNameId = (a: Employee, b: Employee) =>
   a.name.localeCompare(b.name, 'pt-BR') || a.id.localeCompare(b.id)
 
-const fmt = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 function combinations(items: number[], k: number): number[][] {
   if (k === 0) return [[]]
@@ -100,7 +93,7 @@ function checkConfig(input: GenerationInput, ctx: ScheduleContext, rangeStart: D
     }
     const rule = selectRule(ctx.rules, rangeStart, emp.ruleId)
     if (missingWeek || !rule) {
-      errors.push(`Não há regra trabalhista vigente na semana de ${fmt(missingWeek ?? rangeStart)} para ${emp.name}.`)
+      errors.push(`Não há regra trabalhista vigente na semana de ${dm(missingWeek ?? rangeStart)} para ${emp.name}.`)
       continue
     }
     const shifts = usableShifts(emp, ctx.shifts, rule)
@@ -144,7 +137,7 @@ function proveInfeasible(ctx: ScheduleContext, range: DateRange): string[] {
       ).length
       if (eligible < row.minCount) {
         messages.push(
-          `Faltam funcionários elegíveis para o turno ${shiftName(row.shiftId)} em ${fmt(date)}: necessário ${row.minCount}, elegíveis ${eligible}.`,
+          `Faltam funcionários elegíveis para o turno ${shiftName(row.shiftId)} em ${dm(date)}: necessário ${row.minCount}, elegíveis ${eligible}.`,
         )
       }
       perDept.set(row.departmentId, (perDept.get(row.departmentId) ?? 0) + row.minCount)
@@ -152,7 +145,7 @@ function proveInfeasible(ctx: ScheduleContext, range: DateRange): string[] {
     for (const [dept, need] of perDept) {
       const avail = ctx.employees.filter((e) => e.departmentId === dept && availOn(e, date)).length
       if (avail < need) {
-        messages.push(`Faltam funcionários no setor em ${fmt(date)}: necessário ${need}, disponíveis ${avail}.`)
+        messages.push(`Faltam funcionários no setor em ${dm(date)}: necessário ${need}, disponíveis ${avail}.`)
       }
     }
   }
@@ -172,7 +165,7 @@ function proveInfeasible(ctx: ScheduleContext, range: DateRange): string[] {
         }, 0)
       if (need > cap) {
         messages.push(
-          `A quantidade de funcionários é insuficiente na semana de ${fmt(ws)}: necessidade de ${need} pessoa-dias contra capacidade de ${cap}.`,
+          `A quantidade de funcionários é insuficiente na semana de ${dm(ws)}: necessidade de ${need} pessoa-dias contra capacidade de ${cap}.`,
         )
       }
     }

@@ -18,11 +18,10 @@ import {
   Textarea,
   useToast,
 } from '@/components/ui'
-import { WEEKDAY_LABELS, addDays, diffDays, expandToFullWeeks, startOfWeek } from '@/domain/calculations/dates'
+import { WEEKDAY_LABELS, addDays, diffDays, expandToFullWeeks, startOfWeek, dm, dmy } from '@/domain/calculations/dates'
 import { simulate5x2 } from '@/domain/calculations/simulator'
-import { dmy } from '@/domain/export/build'
-import { applyChange } from '@/domain/scheduling/insights'
-import type { Entry, GenerationResult, ScheduleContext } from '@/domain/scheduling/types'
+import { applyChange, changedKeys, swapEntries } from '@/domain/scheduling/insights'
+import type { GenerationResult, ScheduleContext } from '@/domain/scheduling/types'
 import { validateSchedule } from '@/domain/validation/validateSchedule'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
@@ -34,10 +33,10 @@ import { approveSchedule, buildGenerationInput, saveGeneratedDraft } from '@/ser
 import type { LoadedInput } from '@/services/schedules'
 import { DiagnosticsPanel, GENERATION_LABEL } from './ScheduleParts'
 import { ScheduleWorkspace } from './ScheduleWorkspace'
+import { useEntryHistory } from './useEntryHistory'
 
 const STEPS = ['Configurar', 'Gerar e conferir', 'Finalizar']
 const LAST_STORE = 'jb-escalas:ultima-loja'
-const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 /** Segunda a domingo da próxima semana (sugestão para quem gera a escala recorrente). */
 function nextWeek(today: string) {
@@ -65,7 +64,7 @@ export function NewSchedulePage() {
   const suggested = useMemo(() => nextWeek(today), [today])
 
   const [step, setStep] = useState(0)
-  const [storeId, setStoreId] = useState(params.get('loja') ?? localStorage.getItem(LAST_STORE) ?? '')
+  const [pickedStore, setStoreId] = useState(params.get('loja') ?? localStorage.getItem(LAST_STORE) ?? '')
   const [start, setStart] = useState<string>(suggested.start)
   const [end, setEnd] = useState<string>(suggested.end)
   const [loaded, setLoaded] = useState<LoadedInput | null>(null)
@@ -73,8 +72,7 @@ export function NewSchedulePage() {
   const [loading, setLoading] = useState(false)
   const [excluded, setExcluded] = useState<string[]>([])
   const [result, setResult] = useState<GenerationResult | null>(null)
-  const [entries, setEntries] = useState<Entry[]>([])
-  const [history, setHistory] = useState<Entry[][]>([])
+  const { entries, change, undo, reset, canUndo } = useEntryHistory()
   const [generating, setGenerating] = useState(false)
   const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -82,10 +80,8 @@ export function NewSchedulePage() {
   const reqRef = useRef(0)
 
   const stores = lookups.stores.filter((s) => s.active)
-  // loja padrão: a única disponível, ou a última usada
-  useEffect(() => {
-    if (!storeId && stores.length === 1) setStoreId((stores[0] as { id: string }).id)
-  }, [stores, storeId])
+  // loja padrão: a escolhida (ou a última usada); sem escolha, a única disponível
+  const storeId = pickedStore || (stores.length === 1 ? (stores[0]?.id ?? '') : '')
 
   const periodError = useMemo(() => {
     if (!start || !end) return 'Informe o período.'
@@ -135,11 +131,7 @@ export function NewSchedulePage() {
   const ctx: ScheduleContext | null = useMemo(() => (input ? { employees: active, shifts: input.shifts, rules: input.rules, absences: input.absences, coverages: input.coverages, history: input.history } : null), [input, active])
   const range = result ? { rangeStart: result.rangeStart, rangeEnd: result.rangeEnd } : null
   const validation = useMemo(() => (ctx && range ? validateSchedule(ctx, entries, range) : null), [ctx, range?.rangeStart, range?.rangeEnd, entries]) // eslint-disable-line react-hooks/exhaustive-deps
-  const dirtyKeys = useMemo(() => {
-    if (!result) return new Set<string>()
-    const orig = new Map(result.entries.map((e) => [`${e.employeeId}|${e.date}`, JSON.stringify([e.kind, e.shiftId, e.start, e.end, e.breakMinutes])]))
-    return new Set(entries.filter((e) => orig.get(`${e.employeeId}|${e.date}`) !== JSON.stringify([e.kind, e.shiftId, e.start, e.end, e.breakMinutes])).map((e) => `${e.employeeId}|${e.date}`))
-  }, [result, entries])
+  const dirtyKeys = useMemo(() => changedKeys(result?.entries ?? [], entries), [result, entries])
 
   const gridEmployees = useMemo(
     () => (loaded ? active.map((e) => { const row = loaded.employeeRows.find((r) => r.id === e.id); return { id: e.id, name: e.name, role: roleName(row?.job_role_id ?? ''), department: dept(e.departmentId) } }) : []),
@@ -154,8 +146,7 @@ export function NewSchedulePage() {
     try {
       const r = await runEngine(input)
       setResult(r)
-      setEntries(r.entries)
-      setHistory([])
+      reset(r.entries)
       localStorage.setItem(LAST_STORE, storeId)
     } catch (e) {
       setError(friendlyError(e))
@@ -323,17 +314,11 @@ export function NewSchedulePage() {
                 storeName={stores.find((s) => s.id === storeId)?.name}
                 dirtyKeys={dirtyKeys}
                 actions={
-                  <Button disabled={history.length === 0} onClick={() => { const prev = history[history.length - 1]; if (prev) { setEntries(prev); setHistory(history.slice(0, -1)) } }}>Desfazer</Button>
+                  <Button disabled={!canUndo} onClick={undo}>Desfazer</Button>
                 }
                 edit={{
-                  onApply: (e) => { setHistory((h) => [...h, entries]); setEntries(applyChange(entries, e)) },
-                  onSwap: (employeeId, date, otherId) => {
-                    const a = entries.find((x) => x.employeeId === employeeId && x.date === date)
-                    const b = entries.find((x) => x.employeeId === otherId && x.date === date)
-                    if (!a || !b) return
-                    setHistory((h) => [...h, entries])
-                    setEntries(entries.map((x) => (x === a ? { ...b, employeeId } : x === b ? { ...a, employeeId: otherId } : x)))
-                  },
+                  onApply: (e) => change(applyChange(entries, e)),
+                  onSwap: (employeeId, date, otherId) => change(swapEntries(entries, employeeId, date, otherId)),
                 }}
               />
               <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={validation.warnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />

@@ -25,3 +25,9 @@
 24. **Tabela `holidays`** (global ou por loja) para destacar feriados; função `profile_names` devolve só o nome de quem criou/aprovou escalas visíveis (sem expor papel ou perfis alheios).
 25. **Tokens de cor com variante `*-fg`** para texto: as cores de base do briefing não atingem 4,5:1 como texto pequeno.
 26. Componentes de UI próprios sobre Tailwind (sem a CLI do shadcn/ui), documentados em `DESIGN_SYSTEM.md`.
+27. **Revisão KISS/YAGNI (2026-11-28)**: sem mudança de requisito nem de funcionalidade.
+    - Removido o modelo de impressão antigo (`domain/scheduling/documents.ts`: `buildPrintModel`, `buildWhatsAppSummary`), substituído pela exportação (`domain/export`). `cellLabel` e os rótulos de situação foram para `domain/scheduling/labels.ts` (fonte única: `STATUS_LABEL` e `statusUpper` para os documentos).
+    - Um só formatador de data (`dm`/`dmy` em `domain/calculations/dates.ts`) no lugar de 12 cópias locais.
+    - Edição da escala: `swapEntries` e `changedKeys` (puros, testados) e o hook `useEntryHistory` (desfazer) são usados pela tela de nova escala e pelo editor, que antes duplicavam essa lógica.
+    - Consultas repetidas evitadas: o painel e o editor usam as lojas já carregadas por `useLookups`; `profileNames` centraliza a chamada `profile_names`. Escritas diretas no banco a partir das telas passaram para `services` (`sendToReview`, `setEmployeeStatus`).
+    - Removido código sem uso: `Tabs`, `Tooltip`, `refreshProfile`, `revalidate`, `LoadedSchedule.names` (duplicava `snapshots`).

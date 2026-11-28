@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { WEEKDAY_LABELS, weekdayMon0 } from '@/domain/calculations/dates'
+import { WEEKDAY_LABELS, weekdayMon0, dm } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
 import { formatDuration, formatHHMM, parseHHMM } from '@/domain/calculations/time'
 import type { Impact } from '@/domain/scheduling/insights'
@@ -16,7 +16,6 @@ export interface ShiftOption {
   breakMinutes: number
 }
 
-const dm = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 export interface ApplyOptions {
   /** registra a indisponibilidade também no cadastro do funcionário */

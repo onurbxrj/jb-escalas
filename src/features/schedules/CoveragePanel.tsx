@@ -1,11 +1,10 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
-import { WEEKDAY_SHORT, weekdayMon0 } from '@/domain/calculations/dates'
+import { WEEKDAY_SHORT, weekdayMon0, dm } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
 import { describeDeficit } from '@/domain/scheduling/insights'
 import type { CoverageSummary } from '@/domain/scheduling/insights'
 import { Alert, Card } from '@/components/ui'
 
-const dm = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 export function CoveragePanel({
   summary,
