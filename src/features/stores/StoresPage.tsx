@@ -15,7 +15,8 @@ import {
   Input,
   Modal,
   PageHeader,
-  Spinner,
+  Skeleton,
+  TableSkeleton,
   Textarea,
   tableCls,
 } from '@/components/ui'
@@ -84,7 +85,7 @@ function StoreForm({ store, onDone, onCancel }: { store: Store | null; onDone: (
   const { fields } = useFieldArray({ control: form.control, name: 'hours' })
   const errors = form.formState.errors
 
-  if (store && hoursQ.loading) return <Spinner />
+  if (store && hoursQ.loading) return <Skeleton className="h-64" />
 
   return (
     <form
@@ -116,7 +117,7 @@ function StoreForm({ store, onDone, onCancel }: { store: Store | null; onDone: (
         </Field>
       </div>
 
-      <fieldset className="rounded-md border border-slate-200 p-3">
+      <fieldset className="rounded-md border border-line p-3">
         <legend className="px-1 text-sm font-medium">Horário de funcionamento</legend>
         <div className="space-y-2">
           {fields.map((f, i) => {
@@ -131,7 +132,7 @@ function StoreForm({ store, onDone, onCancel }: { store: Store | null; onDone: (
                 <div>
                   <Input type="time" aria-label={`Fechamento ${WEEKDAY_LABELS[i]}`} disabled={!open} {...form.register(`hours.${i}.close_time`)} />
                   {errors.hours?.[i]?.close_time && (
-                    <p role="alert" className="text-xs text-danger">
+                    <p role="alert" className="text-xs text-danger-fg">
                       {errors.hours[i]?.close_time?.message}
                     </p>
                   )}
@@ -195,7 +196,7 @@ export function StoresPage() {
         </label>
       </div>
       {actionError && <ErrorBox message={actionError} />}
-      {q.loading && <Spinner />}
+      {q.loading && <TableSkeleton rows={4} cols={5} />}
       {q.error && <ErrorBox message={q.error} onRetry={() => void q.reload()} />}
       {!q.loading && !q.error && rows.length === 0 && (
         <EmptyState title="Nenhuma loja encontrada">

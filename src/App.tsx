@@ -1,7 +1,7 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router'
 import { AuthProvider, useAuth } from '@/app/auth'
 import { AppLayout } from '@/components/layout/AppLayout'
-import { ErrorBox, Spinner } from '@/components/ui'
+import { ErrorBox, Spinner, ToastProvider } from '@/components/ui'
 import { ForgotPasswordPage, LoginPage, ResetPasswordPage } from '@/features/auth/AuthPages'
 import { CoveragePage } from '@/features/coverage/CoveragePage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
@@ -33,6 +33,7 @@ function RequireAuth() {
 export default function App() {
   return (
     <AuthProvider>
+      <ToastProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      </ToastProvider>
     </AuthProvider>
   )
 }

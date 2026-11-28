@@ -170,6 +170,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"holidays": {
+                  Row: {
+                    "created_at": string,"holiday_date": string,"id": string,"name": string,"store_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"holiday_date": string,"id"?: string,"name": string,"store_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"holiday_date"?: string,"id"?: string,"name"?: string,"store_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "holidays_store_id_fkey"
+      columns: ["store_id"]
+isOneToOne: false
+      referencedRelation: "stores"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"job_roles": {
                   Row: {
                     "active": boolean,"created_at": string,"department_id": string | null,"id": string,"name": string,"updated_at": string
@@ -385,6 +405,11 @@ isOneToOne: false
                            },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"profile_names":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "full_name": string,"id": string
+            }[]
                            },
 "replace_coverage":
 { Args: { "p_rows": Json,"p_store": string }; Returns: undefined

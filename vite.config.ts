@@ -5,6 +5,8 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // bibliotecas de exportação são carregadas sob demanda; pré-empacotar evita recarga da página em desenvolvimento
+  optimizeDeps: { include: ['exceljs', 'jspdf', 'jspdf-autotable'] },
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   test: {
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],

@@ -192,10 +192,20 @@ export async function persistValidation(scheduleId: string, v: ValidationSnapsho
   )
 }
 
+export interface EmployeeSnapshot {
+  name: string
+  departmentId: string | null
+  jobRoleId: string | null
+}
+
 export interface LoadedSchedule {
   schedule: ScheduleRow
   entries: Entry[]
   names: Map<string, string>
+  /** nome/setor/função gravados na escala (preservam o histórico mesmo após transferências) */
+  snapshots: Map<string, EmployeeSnapshot>
+  /** quem criou e quem aprovou, quando o usuário pode ver */
+  people: Map<string, string>
   ctx: ScheduleContext
   range: DateRange
 }
@@ -216,10 +226,21 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
   const history = await loadHistory(ids, range.start)
   const snapshotRules = ((schedule.rules_snapshot as { rules?: WorkRule[] } | null)?.rules ?? []) as WorkRule[]
   const names = new Map(entryRows.map((e) => [e.employee_id, e.employee_name]))
+  const snapshots = new Map<string, EmployeeSnapshot>(
+    entryRows.map((e) => [e.employee_id, { name: e.employee_name, departmentId: e.department_id, jobRoleId: e.job_role_id }]),
+  )
+  const peopleIds = [schedule.created_by, schedule.approved_by].filter((x): x is string => !!x)
+  const people = new Map<string, string>()
+  if (peopleIds.length) {
+    const { data } = await supabase.rpc('profile_names', { p_ids: peopleIds })
+    for (const p of data ?? []) people.set(p.id, p.full_name)
+  }
   return {
     schedule,
     entries: entryRows.map(toEntry),
     names,
+    snapshots,
+    people,
     range: { rangeStart: range.start, rangeEnd: range.end },
     ctx: {
       employees: empRows.map(toEmployee),

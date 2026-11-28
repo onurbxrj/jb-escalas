@@ -14,7 +14,7 @@ import {
   Modal,
   PageHeader,
   Select,
-  Spinner,
+  TableSkeleton,
   tableCls,
 } from '@/components/ui'
 import { formatDuration, netShiftMinutes } from '@/domain/calculations/time'
@@ -73,7 +73,7 @@ function ShiftForm({ shift, defaultStore, stores, onDone, onCancel }: { shift: S
         }
       })}
     >
-      <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">
+      <p className="rounded-md bg-warn-soft p-2 text-xs text-warn-fg">
         Limitação do MVP: o turno deve começar e terminar no mesmo dia (não atravessa a meia-noite).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -94,7 +94,7 @@ function ShiftForm({ shift, defaultStore, stores, onDone, onCancel }: { shift: S
           <strong className="text-lg" data-testid="net-preview">{net.text}</strong>
         </div>
       </div>
-      {net.error && <p role="alert" className="text-sm text-danger">{net.error}</p>}
+      {net.error && <p role="alert" className="text-sm text-danger-fg">{net.error}</p>}
       {error && <ErrorBox message={error} />}
       <div className="flex justify-end gap-2">
         <Button onClick={onCancel}>Cancelar</Button>
@@ -126,7 +126,7 @@ export function ShiftsPage() {
           {lookups.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select>
       </div>
-      {q.loading && <Spinner />}
+      {q.loading && <TableSkeleton rows={5} cols={6} />}
       {q.error && <ErrorBox message={q.error} onRetry={() => void q.reload()} />}
       {!q.loading && !q.error && rows.length === 0 && <EmptyState title="Nenhum turno cadastrado">Cadastre ao menos um turno por loja para gerar escalas.</EmptyState>}
       {rows.length > 0 && (

@@ -1,0 +1,244 @@
+ESCALA DE TRABALHO
+Peixaria JB de Bangu
+Período: 01/02 a 28/02
+⚠ RASCUNHO — sujeita a alteração
+
+Funcionário: Funcionário Demo 07
+Segunda 01/02: 07h às 16h24
+Terça 02/02: 07h às 16h24
+Quarta 03/02: 07h às 16h24
+Quinta 04/02: 07h às 16h24
+Sexta 05/02: 07h às 16h24
+Sábado 06/02: FOLGA
+Domingo 07/02: FOLGA
+Segunda 08/02: 07h às 16h24
+Terça 09/02: 07h às 16h24
+Quarta 10/02: 07h às 16h24
+Quinta 11/02: 07h às 16h24
+Sexta 12/02: 07h às 16h24
+Sábado 13/02: FOLGA
+Domingo 14/02: FOLGA
+Segunda 15/02: 07h às 16h24
+Terça 16/02: 07h às 16h24
+Quarta 17/02: 07h às 16h24
+Quinta 18/02: FOLGA
+Sexta 19/02: 07h às 16h24
+Sábado 20/02: FOLGA
+Domingo 21/02: 07h às 16h24
+Segunda 22/02: 07h às 16h24
+Terça 23/02: 07h às 16h24
+Quarta 24/02: 07h às 16h24
+Quinta 25/02: FOLGA
+Sexta 26/02: FOLGA
+Sábado 27/02: 07h às 16h24
+Domingo 28/02: 07h às 16h24
+
+Funcionário: Funcionário Demo 08
+Segunda 01/02: 07h às 16h24
+Terça 02/02: 07h às 16h24
+Quarta 03/02: 07h às 16h24
+Quinta 04/02: FOLGA
+Sexta 05/02: FOLGA
+Sábado 06/02: 07h às 16h24
+Domingo 07/02: 07h às 16h24
+Segunda 08/02: 07h às 16h24
+Terça 09/02: 07h às 16h24
+Quarta 10/02: 07h às 16h24
+Quinta 11/02: FOLGA
+Sexta 12/02: FOLGA
+Sábado 13/02: 07h às 16h24
+Domingo 14/02: 07h às 16h24
+Segunda 15/02: 07h às 16h24
+Terça 16/02: 07h às 16h24
+Quarta 17/02: 07h às 16h24
+Quinta 18/02: 07h às 16h24
+Sexta 19/02: FOLGA
+Sábado 20/02: 07h às 16h24
+Domingo 21/02: FOLGA
+Segunda 22/02: 07h às 16h24
+Terça 23/02: 07h às 16h24
+Quarta 24/02: 07h às 16h24
+Quinta 25/02: 07h às 16h24
+Sexta 26/02: 07h às 16h24
+Sábado 27/02: FOLGA
+Domingo 28/02: FOLGA
+
+Funcionário: Funcionário Demo 01
+Segunda 01/02: 07h às 16h24
+Terça 02/02: FOLGA
+Quarta 03/02: FOLGA
+Quinta 04/02: 07h às 16h24
+Sexta 05/02: 07h às 16h24
+Sábado 06/02: 07h às 16h24
+Domingo 07/02: 07h às 16h24
+Segunda 08/02: 07h às 16h24
+Terça 09/02: FOLGA
+Quarta 10/02: FOLGA
+Quinta 11/02: 07h às 16h24
+Sexta 12/02: 07h às 16h24
+Sábado 13/02: 07h às 16h24
+Domingo 14/02: 07h às 16h24
+Segunda 15/02: 07h às 16h24
+Terça 16/02: 07h às 16h24
+Quarta 17/02: FOLGA
+Quinta 18/02: 07h às 16h24
+Sexta 19/02: 07h às 16h24
+Sábado 20/02: 07h às 16h24
+Domingo 21/02: FOLGA
+Segunda 22/02: 07h às 16h24
+Terça 23/02: FOLGA
+Quarta 24/02: FOLGA
+Quinta 25/02: 07h às 16h24
+Sexta 26/02: 07h às 16h24
+Sábado 27/02: 07h às 16h24
+Domingo 28/02: 07h às 16h24
+
+Funcionário: Funcionário Demo 02
+Segunda 01/02: 09h36 às 19h
+Terça 02/02: 09h36 às 19h
+Quarta 03/02: FOLGA
+Quinta 04/02: FOLGA
+Sexta 05/02: 09h36 às 19h
+Sábado 06/02: 09h36 às 19h
+Domingo 07/02: 09h36 às 19h
+Segunda 08/02: 09h36 às 19h
+Terça 09/02: 09h36 às 19h
+Quarta 10/02: FOLGA
+Quinta 11/02: FOLGA
+Sexta 12/02: 09h36 às 19h
+Sábado 13/02: 09h36 às 19h
+Domingo 14/02: 09h36 às 19h
+Segunda 15/02: 09h36 às 19h
+Terça 16/02: 09h36 às 19h
+Quarta 17/02: 07h às 16h24
+Quinta 18/02: FOLGA
+Sexta 19/02: 09h36 às 19h
+Sábado 20/02: 09h36 às 19h
+Domingo 21/02: FOLGA
+Segunda 22/02: 09h36 às 19h
+Terça 23/02: 09h36 às 19h
+Quarta 24/02: FOLGA
+Quinta 25/02: FOLGA
+Sexta 26/02: 09h36 às 19h
+Sábado 27/02: 09h36 às 19h
+Domingo 28/02: 09h36 às 19h
+
+Funcionário: Funcionário Demo 03
+Segunda 01/02: 07h às 16h24
+Terça 02/02: 07h às 16h24
+Quarta 03/02: 09h36 às 19h
+Quinta 04/02: 09h36 às 19h
+Sexta 05/02: 07h às 16h24
+Sábado 06/02: FOLGA
+Domingo 07/02: FOLGA
+Segunda 08/02: 07h às 16h24
+Terça 09/02: 07h às 16h24
+Quarta 10/02: 09h36 às 19h
+Quinta 11/02: 09h36 às 19h
+Sexta 12/02: 07h às 16h24
+Sábado 13/02: FOLGA
+Domingo 14/02: FOLGA
+Segunda 15/02: 07h às 16h24
+Terça 16/02: FOLGA
+Quarta 17/02: 09h36 às 19h
+Quinta 18/02: 09h36 às 19h
+Sexta 19/02: 07h às 16h24
+Sábado 20/02: FOLGA
+Domingo 21/02: 07h às 16h24
+Segunda 22/02: 07h às 16h24
+Terça 23/02: FOLGA
+Quarta 24/02: 09h36 às 19h
+Quinta 25/02: 09h36 às 19h
+Sexta 26/02: FOLGA
+Sábado 27/02: 07h às 16h24
+Domingo 28/02: 07h às 16h24
+
+Funcionário: Funcionário Demo 04
+Segunda 01/02: 09h36 às 19h
+Terça 02/02: 09h36 às 19h
+Quarta 03/02: 07h às 16h24
+Quinta 04/02: 07h às 16h24
+Sexta 05/02: 09h36 às 19h
+Sábado 06/02: FOLGA
+Domingo 07/02: FOLGA
+Segunda 08/02: 09h36 às 19h
+Terça 09/02: 09h36 às 19h
+Quarta 10/02: 07h às 16h24
+Quinta 11/02: 07h às 16h24
+Sexta 12/02: 09h36 às 19h
+Sábado 13/02: FOLGA
+Domingo 14/02: FOLGA
+Segunda 15/02: 09h36 às 19h
+Terça 16/02: 09h36 às 19h
+Quarta 17/02: 07h às 16h24
+Quinta 18/02: FOLGA
+Sexta 19/02: 09h36 às 19h
+Sábado 20/02: FOLGA
+Domingo 21/02: 09h36 às 19h
+Segunda 22/02: 07h às 16h24
+Terça 23/02: 07h às 16h24
+Quarta 24/02: 07h às 16h24
+Quinta 25/02: FOLGA
+Sexta 26/02: FOLGA
+Sábado 27/02: 09h36 às 19h
+Domingo 28/02: 09h36 às 19h
+
+Funcionário: Funcionário Demo 05
+Segunda 01/02: 07h às 16h24
+Terça 02/02: FOLGA
+Quarta 03/02: 09h36 às 19h
+Quinta 04/02: 09h36 às 19h
+Sexta 05/02: FOLGA
+Sábado 06/02: 07h às 16h24
+Domingo 07/02: 07h às 16h24
+Segunda 08/02: 07h às 16h24
+Terça 09/02: FOLGA
+Quarta 10/02: 09h36 às 19h
+Quinta 11/02: 09h36 às 19h
+Sexta 12/02: FOLGA
+Sábado 13/02: 07h às 16h24
+Domingo 14/02: 07h às 16h24
+Segunda 15/02: 07h às 16h24
+Terça 16/02: 07h às 16h24
+Quarta 17/02: 09h36 às 19h
+Quinta 18/02: 09h36 às 19h
+Sexta 19/02: FOLGA
+Sábado 20/02: 07h às 16h24
+Domingo 21/02: FOLGA
+Segunda 22/02: 07h às 16h24
+Terça 23/02: 07h às 16h24
+Quarta 24/02: 09h36 às 19h
+Quinta 25/02: 09h36 às 19h
+Sexta 26/02: 07h às 16h24
+Sábado 27/02: FOLGA
+Domingo 28/02: FOLGA
+
+Funcionário: Funcionário Demo 06
+Segunda 01/02: 07h às 16h24
+Terça 02/02: 07h às 16h24
+Quarta 03/02: 07h às 16h24
+Quinta 04/02: FOLGA
+Sexta 05/02: FOLGA
+Sábado 06/02: 09h36 às 19h
+Domingo 07/02: 09h36 às 19h
+Segunda 08/02: 07h às 16h24
+Terça 09/02: 07h às 16h24
+Quarta 10/02: 07h às 16h24
+Quinta 11/02: FOLGA
+Sexta 12/02: FOLGA
+Sábado 13/02: 09h36 às 19h
+Domingo 14/02: 09h36 às 19h
+Segunda 15/02: 07h às 16h24
+Terça 16/02: 07h às 16h24
+Quarta 17/02: 07h às 16h24
+Quinta 18/02: 07h às 16h24
+Sexta 19/02: FOLGA
+Sábado 20/02: 09h36 às 19h
+Domingo 21/02: FOLGA
+Segunda 22/02: 09h36 às 19h
+Terça 23/02: 09h36 às 19h
+Quarta 24/02: 07h às 16h24
+Quinta 25/02: 07h às 16h24
+Sexta 26/02: 09h36 às 19h
+Sábado 27/02: FOLGA
+Domingo 28/02: FOLGA

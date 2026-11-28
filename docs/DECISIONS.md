@@ -15,3 +15,13 @@
 14. Chaves do Supabase local usadas nos testes são os valores públicos padrão da CLI; nunca chaves de produção.
 15. Playwright reaproveita o servidor em http://localhost:5173 se ja houver um (no Windows um Vite orfao bloqueia um segundo).
 16. Validacao servidor: aprovacao refaz inativo/ausencia/folga fixa/jornada/semana; descanso, consecutivos e domingos so no cliente.
+17. **PDF real com `jsPDF` + `jspdf-autotable`** (texto vetorial selecionável, paginação, cabeçalho repetido), em vez de capturar a tela (`html2canvas`) ou usar o diálogo de impressão. Fonte padrão Helvetica cobre os acentos do português.
+18. **Pré-visualização do PDF com `pdf.js`** (páginas em canvas): é o arquivo exato que será baixado e funciona em navegadores sem leitor de PDF embutido (celular). Carregado sob demanda, junto com `exceljs` e `jsPDF`, só ao abrir "Exportar".
+19. **Imagem (PNG) desenhada direto no canvas** a partir do mesmo modelo do PDF, com planejamento de páginas puro e testado (`pngPlan.ts`); sem dependência adicional. 2400 px de largura, fundo branco, dividida por altura/semana para ficar legível no WhatsApp.
+20. **Excel com `exceljs`**: congelamento, filtros, datas e horas reais, fórmulas com valor em cache e **formatação condicional nativa** (as cores acompanham a edição da célula). Aviso `npm audit` moderado em `uuid` (dependência do exceljs): o trecho afetado (`v3/v5/v6` com `buf`) não é usado pela biblioteca.
+21. **Um único modelo de documento** (`domain/export/build.ts`) alimenta PDF, PNG, pré-visualização e texto; Excel usa os mesmos filtros (`filterDataset`). Isso garante consistência entre o que se vê e o que se baixa.
+22. **Quebras de página em dois passes**: o autotable não sabe "manter grupo com a próxima linha" nem "manter tabela que cabe numa página"; o renderizador detecta os casos no layout medido e força a quebra (testes de regressão provam que falham sem a correção).
+23. **Motor de escalas em Web Worker** (`engine.worker.ts`) para não congelar a tela.
+24. **Tabela `holidays`** (global ou por loja) para destacar feriados; função `profile_names` devolve só o nome de quem criou/aprovou escalas visíveis (sem expor papel ou perfis alheios).
+25. **Tokens de cor com variante `*-fg`** para texto: as cores de base do briefing não atingem 4,5:1 como texto pequeno.
+26. Componentes de UI próprios sobre Tailwind (sem a CLI do shadcn/ui), documentados em `DESIGN_SYSTEM.md`.

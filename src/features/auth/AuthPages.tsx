@@ -11,7 +11,7 @@ import { friendlyError, supabase, supabaseConfigured } from '@/lib/supabase'
 function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-h-full items-center justify-center bg-surface p-4">
-      <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="w-full max-w-sm rounded-card border border-line bg-white p-6 shadow-sm">
         <p className="mb-1 text-2xl font-bold">
           JB <span className="rounded bg-brand px-1">Escalas</span>
         </p>

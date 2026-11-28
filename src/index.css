@@ -1,15 +1,60 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
 
+/*
+ * TOKENS DO DESIGN SYSTEM (fonte única). Documentação: docs/DESIGN_SYSTEM.md
+ * Regra: telas e componentes usam estes tokens; não usar cores/tamanhos soltos.
+ */
 @theme {
+  /* Identidade */
   --color-ink: #171717;
   --color-brand: #facc15;
-  --color-brand-dark: #eab308;
-  --color-surface: #f8fafc;
-  --color-ok: #16a34a;
+  --color-brand-hover: #eab308;
+  --color-brand-soft: #fef9c3;
+
+  /* Superfícies e linhas */
+  --color-surface: #f8fafc; /* fundo principal */
+  --color-surface-2: #f1f5f9; /* fundo secundário */
+  --color-line: #e2e8f0; /* bordas */
+  --color-line-strong: #cbd5e1;
+
+  /* Texto */
+  --color-fg: #0f172a; /* principal */
+  --color-muted: #64748b; /* secundário (≥ 4,5:1 sobre branco) */
+  --color-muted-strong: #475569; /* secundário sobre surface-2 */
+
+  /* Semânticas: base (preenchimentos/ícones), soft (fundo), fg (texto acessível) */
+  --color-success: #16a34a;
+  --color-success-soft: #dcfce7;
+  --color-success-fg: #15803d;
   --color-danger: #dc2626;
+  --color-danger-soft: #fee2e2;
+  --color-danger-fg: #b91c1c;
   --color-warn: #d97706;
-  --color-muted: #64748b;
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-warn-soft: #ffedd5;
+  --color-warn-fg: #9a3412; /* ≥ 6:1 sobre warn-soft e branco */
+  --color-info: #2563eb;
+  --color-info-soft: #dbeafe;
+  --color-info-fg: #1d4ed8;
+  --color-leave-soft: #ede9fe; /* afastamento */
+  --color-leave-fg: #6d28d9;
+
+  /* Tipografia */
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-title: 1.5rem; /* título de página */
+  --text-title--line-height: 2rem;
+  --text-heading: 1.125rem; /* título de componente */
+  --text-heading--line-height: 1.75rem;
+  --text-body: 0.875rem; /* texto comum e tabelas */
+  --text-body--line-height: 1.25rem;
+  --text-caption: 0.75rem; /* legendas */
+  --text-caption--line-height: 1rem;
+
+  /* Forma */
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06);
+  --shadow-overlay: 0 12px 32px rgb(15 23 42 / 0.18);
 }
 
 html,
@@ -20,16 +65,36 @@ body,
 
 body {
   background: var(--color-surface);
-  color: var(--color-ink);
+  color: var(--color-fg);
   font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Números alinhados em tabelas e indicadores */
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--color-info);
   outline-offset: 2px;
 }
 
+/* Respeita preferência por menos movimento */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 /* Impressão: A4 paisagem, só o documento */
+.print-only {
+  display: none;
+}
+
 @page {
   size: A4 landscape;
   margin: 10mm;
@@ -49,8 +114,4 @@ body {
     box-shadow: none !important;
     border: none !important;
   }
-}
-
-.print-only {
-  display: none;
 }

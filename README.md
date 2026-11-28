@@ -39,7 +39,8 @@ O seed cria 4 unidades, 12 funcionários fictícios, turnos, coberturas e cenár
 | `npm test` | testes unitários do domínio (não precisam de banco) |
 | `npm run test:audit` | auditoria pesada do motor (~1,5 min) |
 | `npm run test:db` | testes de integração, RLS e aprovação (precisam do Supabase local) |
-| `npm run test:e2e` | Playwright (precisa do Supabase local; sobe o app sozinho) |
+| `npm run test:e2e` | Playwright funcional (precisa do Supabase local; sobe o app sozinho) |
+| `npm run test:visual` | capturas de tela, acessibilidade (axe), 7 larguras de tela e exemplos de exportação (~2 min) |
 | `npm run build` | build de produção em `dist/` |
 
 ## Configurar o Supabase na nuvem (depende de você)
@@ -58,3 +59,6 @@ O seed cria 4 unidades, 12 funcionários fictícios, turnos, coberturas e cenár
 
 ## Documentação
 `docs/`: PRD, SPEC, BUSINESS_RULES, DATABASE, ARCHITECTURE, TEST_PLAN, TASKS, DECISIONS, PROGRESS. Instruções para novas sessões do Claude Code: `CLAUDE.md`.
+
+## Exportação
+Tela da escala → **Exportar**: 5 modelos (semanal, mensal, detalhada, individual, relatório gerencial), formatos PDF, Excel, imagem (PNG), impressão e texto para WhatsApp, com pré-visualização do arquivo real. Exemplos em `docs/exemplos-exportacao/`. Design System em `docs/DESIGN_SYSTEM.md`.

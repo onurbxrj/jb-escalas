@@ -362,4 +362,39 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
       expect(move.error?.message).toMatch(/não podem ser alterados/)
     })
   })
+
+  describe('feriados e nomes de responsáveis (redesign)', () => {
+    it('feriado global é lido por qualquer usuário autenticado; só administrador cria ou remove', async () => {
+      const name = 'Feriado teste ' + rand()
+      const created = must(await w.admin.from('holidays').insert({ holiday_date: '2030-05-05', name, store_id: null }).select('id').single(), 'criar feriado') as { id: string }
+      const seen = must(await w.manager.from('holidays').select('name').eq('id', created.id), 'gestor lê') as { name: string }[]
+      expect(seen.map((h) => h.name)).toEqual([name])
+      const ins = await w.manager.from('holidays').insert({ holiday_date: '2030-06-06', name: 'Invasor', store_id: null }).select()
+      expect(ins.error).not.toBeNull()
+      const del = await w.manager.from('holidays').delete().eq('id', created.id).select()
+      expect(del.data ?? []).toEqual([])
+      expect(must(await w.admin.from('holidays').select('id').eq('id', created.id), 'ainda existe') as unknown[]).toHaveLength(1)
+      must(await w.admin.from('holidays').delete().eq('id', created.id).select(), 'limpar')
+    })
+
+    it('feriado de uma loja não aparece para gestor sem acesso a ela', async () => {
+      const other = await newStore(w.admin)
+      const created = must(await w.admin.from('holidays').insert({ holiday_date: '2030-07-07', name: 'Só da outra loja', store_id: other.store.id }).select('id').single(), 'criar') as { id: string }
+      expect(must(await w.manager.from('holidays').select('id').eq('id', created.id), 'gestor') as unknown[]).toHaveLength(0)
+      expect(must(await w.admin.from('holidays').select('id').eq('id', created.id), 'admin') as unknown[]).toHaveLength(1)
+    })
+
+    it('profile_names devolve só o nome de quem criou/aprovou escalas visíveis; nada para estranhos', async () => {
+      const id = await draft(w.admin)
+      const sch = must(await w.admin.from('schedules').select('created_by').eq('id', id).single(), 'escala') as { created_by: string }
+      const adminSees = must(await w.admin.rpc('profile_names', { p_ids: [sch.created_by] }), 'admin') as unknown as { id: string; full_name: string }[]
+      expect(adminSees[0]?.full_name).toBeTruthy()
+      expect(Object.keys(adminSees[0] ?? {}).sort()).toEqual(['full_name', 'id']) // sem papel, sem situação
+      // o gestor não tem acesso à loja desta escala: não enxerga o nome de quem a criou
+      const managerSees = must(await w.manager.rpc('profile_names', { p_ids: [sch.created_by] }), 'gestor') as unknown as unknown[]
+      expect(managerSees).toEqual([])
+      const anon = await anonClient().rpc('profile_names', { p_ids: [sch.created_by] })
+      expect(anon.error).not.toBeNull()
+    })
+  })
 })

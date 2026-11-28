@@ -1,0 +1,15 @@
+login: sem violações
+visão geral: sem violações
+lojas: sem violações
+funcionários: sem violações
+turnos: sem violações
+escalas (lista): sem violações
+simulador: sem violações
+configurações: sem violações
+formulário de funcionário: sem violações
+assistente — configurar: sem violações
+editor de escala: sem violações
+painel de edição da célula: sem violações
+editor — mensal e detalhado: sem violações
+exportação — PDF: sem violações
+exportação — WhatsApp: sem violações

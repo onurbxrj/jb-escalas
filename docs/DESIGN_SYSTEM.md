@@ -1,0 +1,74 @@
+# Design System — JB Escalas
+
+Fonte única dos tokens: `src/index.css` (bloco `@theme`). Componentes: `src/components/ui/`. Regra: telas e componentes **só** usam tokens; não há cores, tamanhos ou sombras soltas no código.
+
+## Princípios
+Simplicidade, interface autoexplicativa, poucos cliques, hierarquia clara, informação nunca só por cor, português simples. O amarelo é reservado a **ações primárias e identidade**.
+
+## Cores
+| Token | Valor | Uso |
+|---|---|---|
+| `ink` | `#171717` | menu lateral, cabeçalho dos documentos, texto sobre amarelo |
+| `brand` / `brand-hover` / `brand-soft` | `#FACC15` / `#EAB308` / `#FEF9C3` | botão primário, item ativo, destaque de domingo, grupos |
+| `surface` | `#F8FAFC` | fundo principal |
+| `surface-2` | `#F1F5F9` | fundo secundário, folgas |
+| `line` / `line-strong` | `#E2E8F0` / `#CBD5E1` | bordas |
+| `fg` | `#0F172A` | texto principal |
+| `muted` / `muted-strong` | `#64748B` / `#475569` | texto secundário (≥ 4,5:1 sobre branco) / sobre `surface-2` |
+| `success` `danger` `warn` `info` | `#16A34A` `#DC2626` `#D97706` `#2563EB` | preenchimentos e ícones |
+| `*-soft` | tons claros | fundos de alerta, selo e célula |
+| `*-fg` | `#15803D` `#B91C1C` `#9A3412` `#1D4ED8` | **texto** acessível sobre `*-soft` e branco |
+| `leave-soft` / `leave-fg` | `#EDE9FE` / `#6D28D9` | afastamento |
+
+Por que existem as variantes `*-fg`: as cores de base do enunciado (ex.: `#16A34A`, `#D97706`) não atingem 4,5:1 como **texto** pequeno. A base fica para preenchimento/ícone; o texto usa `*-fg`. O axe confirmou 0 violações de contraste.
+
+### Situações da escala
+| Situação | Cor | Texto (sempre presente) |
+|---|---|---|
+| Trabalho | `success-soft` | horário `07:00–16:24` |
+| Folga | `surface-2` | `Folga` |
+| Férias | `info-soft` | `Férias` |
+| Afastamento | `leave-soft` | `Afast.` / `Afastamento` |
+| Indisponível / déficit | `warn-soft` | `Indisp.` / `Déficit N` |
+| Conflito | `danger-soft` + borda + ícone ⚠ | texto da célula + mensagem no `aria-label` |
+
+## Tipografia
+Inter (pacote `@fontsource-variable/inter`, local, sem CDN). Escala: `text-title` 24/32 (título de página), `text-heading` 18/28 (componente), `text-body` 14/20 (texto e tabelas), `text-caption` 12/16 (legendas). Números: classe `.num` (`tabular-nums`).
+
+## Espaçamento
+Escala de 4 px do Tailwind, usando apenas: `1`=4, `2`=8, `3`=12, `4`=16, `6`=24, `8`=32, `12`=48 px (ex.: `gap-2`, `p-4`, `mb-6`).
+
+## Forma
+`rounded-control` 8 px (botões, campos), `rounded-card` 12 px (cartões), `shadow-card` (sutil), `shadow-overlay` (menus, painéis, diálogos). Sem gradientes, sem glassmorphism, sem animação além de rotação de carregamento (respeita `prefers-reduced-motion`).
+
+## Componentes (`@/components/ui`)
+| Componente | Observações de uso |
+|---|---|
+| `Button` (`primary`, `secondary`, `danger`, `ghost`; `sm`/`md`; `loading`) | Um primário por área. Altura ≥ 40 px (44 px no celular). |
+| `IconButton` | `label` obrigatório (nome acessível + tooltip nativo). |
+| `Input`, `Select`, `Textarea`, `Checkbox` | `aria-invalid` ligado pelo `Field`. |
+| `Field` | Rótulo + dica/erro; liga `htmlFor`, `aria-invalid` e `aria-describedby` automaticamente. Erro em `role="alert"`. |
+| `Card`, `Badge` (`neutral ok warn danger info purple brand`) | |
+| `Alert` (`info success warn danger`) | `danger` usa `role="alert"`. |
+| `Segmented`, `Tabs` | Estado por `aria-pressed` / `aria-selected`. |
+| `Modal`, `ConfirmDialog` | `<dialog>` nativo: foco preso, Esc fecha. `wide="xl"` para pré-visualizações. |
+| `Drawer` | Painel lateral **não bloqueante** (a grade continua visível); Esc fecha; foco volta ao elemento de origem. |
+| `Menu` | Ações de linha e menu do usuário; setas, Enter, Esc. `triggerLabel={null}` usa o texto visível como nome. |
+| `Tooltip` | CSS; aparece no hover e no foco. |
+| `ToastProvider` / `useToast()` | Feedback de sucesso/erro; região `aria-live`. |
+| `Skeleton`, `TableSkeleton`, `CardsSkeleton` | Substituem "Carregando…". |
+| `EmptyState`, `ErrorBox`, `PageHeader` | Estados vazio, erro e cabeçalho padrão. |
+| `Pagination`, `tableCls` | Tabelas: cabeçalho `surface`, linhas com borda discreta; contêiner `relative overflow-x-auto`. |
+
+## Layout
+Menu lateral escuro, recolhível (preferência salva), com ícones Lucide e indicador de página ativa; cabeçalho fino com a seção atual e o **menu do usuário**; no celular, o menu abre como painel. Cada página usa `PageHeader` (título, descrição, ações).
+
+## Acessibilidade (WCAG 2.2 AA)
+- Foco visível (`outline` azul 2 px) em todo elemento interativo.
+- Nome acessível **começa pelo texto visível** (critério 2.5.3): botões de dia, células da grade, matriz de cobertura, menu do usuário.
+- Contraste verificado pelo axe em 15 telas/estados (`npm run test:visual`).
+- Tabelas com `<th scope>`; grade navegável por teclado; informação crítica nunca só por cor.
+- Alvos de toque ≥ 40 px no celular.
+
+## Documentos exportados
+Cabeçalho preto com título amarelo, linha de informações, faixa amarela por seção/semana, grupos por setor em `brand-soft`, rodapé com legenda, data de emissão, versão, status, aprovador e "Página x de y". Escala não aprovada recebe selo e marca d'água com o status. Legível em preto e branco (texto + fundo suave).

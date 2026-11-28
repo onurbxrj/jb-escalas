@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router'
-import { Badge, Card, EmptyState, ErrorBox, PageHeader, Spinner, tableCls } from '@/components/ui'
+import { Badge, Card, EmptyState, ErrorBox, PageHeader, Skeleton, tableCls } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
@@ -24,7 +24,7 @@ export function StoreDetailPage() {
     return { store, hours, employees, schedules }
   }, [id])
 
-  if (q.loading || lookups.loading) return <Spinner />
+  if (q.loading || lookups.loading) return <div role="status" aria-label="Carregando loja" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-48" /></div>
   if (q.error || !q.data) return <ErrorBox message={q.error ?? 'Loja não encontrada ou sem permissão.'} onRetry={() => void q.reload()} />
   const { store, hours, employees, schedules } = q.data
 

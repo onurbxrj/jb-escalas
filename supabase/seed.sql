@@ -106,3 +106,11 @@ begin
   insert into public.coverage_requirements (store_id, weekday, department_id, shift_id, min_count)
   select s_vk, w, d_acou, sh_open, 1 from generate_series(0, 4) w;
 end $$;
+
+-- Feriados nacionais de data fixa (exemplos para desenvolvimento)
+insert into public.holidays (holiday_date, name) values
+  ('2026-12-25', 'Natal'),
+  ('2027-01-01', 'Confraternização Universal'),
+  ('2027-04-21', 'Tiradentes'),
+  ('2027-05-01', 'Dia do Trabalho')
+on conflict do nothing;

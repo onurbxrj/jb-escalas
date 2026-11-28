@@ -7,5 +7,18 @@
 - [x] **F4** Motor de escalas (TDD) + validador único
 - [x] **F5** Assistente de geração, grade semanal/mensal, edição, revalidação, aprovação, versões, histórico
 - [x] **F6** Painel, impressão/PDF/resumo, testes de banco e e2e, auditoria
+- [x] **F7 — Redesign UI/UX e exportação**
+  - [x] Auditoria visual (`docs/UI_UX_AUDIT.md`, capturas antes/depois)
+  - [x] Design System: tokens, 20+ componentes, documentação (`docs/DESIGN_SYSTEM.md`)
+  - [x] Layout: menu recolhível, menu do usuário, "Visão geral"
+  - [x] Painel: indicadores reais, ações rápidas, escalas recentes
+  - [x] Funcionários: lista ordenável e paginada, formulário em 3 grupos
+  - [x] Tela de escalas: grade profissional, filtros, grupos por setor, hoje/fim de semana/feriado, totais, compacto/detalhado, seleção de loja
+  - [x] Edição: painel lateral com consequências, desfazer, indisponibilidade com registro no cadastro
+  - [x] Cobertura operacional por dia/setor com detalhe e frases objetivas
+  - [x] Assistente em 3 etapas com carga automática
+  - [x] Exportação: 5 modelos; PDF, Excel, PNG, impressão, WhatsApp; pré-visualização
+  - [x] Feriados (tabela + aba em Configurações)
+  - [x] Acessibilidade (axe, 15 telas) e responsividade (7 larguras)
 - [ ] **Pendente (humano)** Validação das regras pelo RH; projeto Supabase na nuvem; primeiro admin; deploy
-- [ ] **Melhorias futuras** code-splitting; e2e de ausências/transferência/configurações; cenário de teste que esgote o limite de busca; tela de convite de usuários; revisão visual da impressão
+- [ ] **Melhorias futuras** logotipo enviado pela empresa (hoje: marca "JB" desenhada); inspeção visual da impressão em papel; e2e de ausências/transferência/feriados; tela de convite de usuários; divisão do bundle principal (~830 kB)

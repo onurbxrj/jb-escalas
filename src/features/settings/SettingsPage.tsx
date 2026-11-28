@@ -3,11 +3,14 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { useAuth } from '@/app/auth'
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, tableCls } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Select, TableSkeleton, Textarea, tableCls } from '@/components/ui'
 import { useAsync } from '@/hooks/useAsync'
 import { todayInSaoPaulo } from '@/lib/today'
 import { friendlyError } from '@/lib/supabase'
 import {
+  addHoliday,
+  listHolidays,
+  removeHoliday,
   listAccess,
   listDepartments,
   listJobRoles,
@@ -100,7 +103,7 @@ function RuleForm({ rule, onDone, onCancel }: { rule: WorkRuleRow | null; onDone
         }
       })}
     >
-      <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">
+      <p className="rounded-md bg-warn-soft p-2 text-xs text-warn-fg">
         Estes parâmetros devem ser confirmados pelo RH ou assessoria trabalhista antes do uso oficial. Marque “Validado pelo RH” somente após essa confirmação.
       </p>
       <Field label="Nome do perfil" error={e.name?.message}>{(id) => <Input id={id} {...form.register('name')} />}</Field>
@@ -140,7 +143,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
         <p className="text-sm text-muted">Parâmetros trabalhistas com vigência. Escalas só podem ser aprovadas com regras validadas pelo RH.</p>
         {isAdmin && <Button variant="primary" onClick={() => setEditing('new')}>Nova regra</Button>}
       </div>
-      {q.loading && <Spinner />}
+      {q.loading && <TableSkeleton rows={3} cols={6} />}
       {q.error && <ErrorBox message={q.error} />}
       {(q.data ?? []).length > 0 && (
         <div className={tableCls.wrap}>
@@ -207,8 +210,8 @@ function CatalogTab({ kind, isAdmin }: { kind: 'setores' | 'funcoes'; isAdmin: b
         </div>
       )}
       {error && <ErrorBox message={error} />}
-      {(depts.loading || roles.loading) && <Spinner />}
-      <ul className="divide-y rounded-lg border border-slate-200 bg-white text-sm">
+      {(depts.loading || roles.loading) && <TableSkeleton rows={4} cols={2} />}
+      <ul className="divide-y rounded-card border border-line bg-white text-sm">
         {items.map((it) => (
           <li key={it.id} className="flex items-center justify-between px-3 py-2">
             <span>{it.name} {!it.active && <Badge>Inativo</Badge>}</span>
@@ -223,7 +226,7 @@ function CatalogTab({ kind, isAdmin }: { kind: 'setores' | 'funcoes'; isAdmin: b
 function UsersTab() {
   const q = useAsync(async () => ({ profiles: await listProfiles(), access: await listAccess(), stores: await listStores() }), [])
   const [error, setError] = useState<string | null>(null)
-  if (q.loading) return <Spinner />
+  if (q.loading) return <TableSkeleton rows={3} cols={3} />
   if (q.error || !q.data) return <ErrorBox message={q.error ?? 'Erro ao carregar usuários.'} />
   const { profiles, access, stores } = q.data
   return (
@@ -259,8 +262,53 @@ function UsersTab() {
   )
 }
 
+function HolidaysTab({ isAdmin }: { isAdmin: boolean }) {
+  const q = useAsync(async () => ({ holidays: await listHolidays(), stores: await listStores() }), [])
+  const [date, setDate] = useState('')
+  const [name, setName] = useState('')
+  const [store, setStore] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  async function add() {
+    setError(null)
+    try {
+      if (!date) throw new Error('Informe a data do feriado.')
+      if (!name.trim()) throw new Error('Informe o nome do feriado.')
+      await addHoliday({ holiday_date: date, name: name.trim(), store_id: store || null })
+      setDate('')
+      setName('')
+      void q.reload()
+    } catch (e) { setError(friendlyError(e)) }
+  }
+  const storeName = (id: string | null) => (id ? (q.data?.stores.find((x) => x.id === id)?.name ?? '—') : 'Todas as lojas')
+  return (
+    <div className="space-y-3">
+      <p className="text-body text-muted-strong">Feriados aparecem destacados no cabeçalho das escalas e nos documentos exportados. Não alteram as regras de geração.</p>
+      {isAdmin && (
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Data">{(id) => <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
+          <Field label="Nome do feriado">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+          <Field label="Vale para">{(id) => <Select id={id} value={store} onChange={(e) => setStore(e.target.value)}><option value="">Todas as lojas</option>{(q.data?.stores ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
+          <Button variant="primary" onClick={() => void add()}>Adicionar</Button>
+        </div>
+      )}
+      {error && <ErrorBox message={error} />}
+      {q.loading && <TableSkeleton rows={4} cols={3} />}
+      {!q.loading && (q.data?.holidays ?? []).length === 0 && <EmptyState title="Nenhum feriado cadastrado" />}
+      <ul className="divide-y rounded-card border border-line bg-white text-body">
+        {(q.data?.holidays ?? []).map((h) => (
+          <li key={h.id} className="flex items-center justify-between gap-3 px-3 py-2">
+            <span><span className="num font-medium">{h.holiday_date.split('-').reverse().join('/')}</span> — {h.name} <span className="text-muted-strong">({storeName(h.store_id)})</span></span>
+            {isAdmin && <Button size="sm" onClick={async () => { await removeHoliday(h.id); void q.reload() }}>Remover</Button>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 const TABS = [
   ['regras', 'Regras trabalhistas'],
+  ['feriados', 'Feriados'],
   ['setores', 'Setores'],
   ['funcoes', 'Funções'],
   ['usuarios', 'Usuários'],
@@ -272,12 +320,13 @@ export function SettingsPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Configurações" subtitle={isAdmin ? 'Regras, setores, funções e usuários.' : 'Somente administradores alteram estas configurações.'} />
-      <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200">
+      <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
         {TABS.filter(([k]) => k !== 'usuarios' || isAdmin).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? 'border-brand font-semibold' : 'border-transparent text-muted'}`}>{l}</button>
         ))}
       </div>
       {tab === 'regras' && <RulesTab isAdmin={isAdmin} />}
+      {tab === 'feriados' && <HolidaysTab isAdmin={isAdmin} />}
       {tab === 'setores' && <CatalogTab kind="setores" isAdmin={isAdmin} />}
       {tab === 'funcoes' && <CatalogTab kind="funcoes" isAdmin={isAdmin} />}
       {tab === 'usuarios' && isAdmin && <UsersTab />}

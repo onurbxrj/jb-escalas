@@ -1,7 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { Button, Card, ErrorBox, Field, PageHeader, Select, Spinner, tableCls } from '@/components/ui'
+import { Button, Card, ErrorBox, Field, PageHeader, Select, TableSkeleton, tableCls } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
@@ -43,7 +43,7 @@ export function CoveragePage() {
     setDirty(false)
   }, [q.data])
 
-  if (q.loading || lookups.loading) return <Spinner />
+  if (q.loading || lookups.loading) return <TableSkeleton rows={4} cols={9} />
   if (q.error || !q.data) return <ErrorBox message={q.error ?? 'Loja não encontrada.'} onRetry={() => void q.reload()} />
 
   const shifts = lookups.shifts.filter((s) => s.store_id === id && s.active)
@@ -113,17 +113,17 @@ export function CoveragePage() {
                       <input
                         type="number" min={0} value={n}
                         aria-label={`${dn(r.department_id)} ${sn(r.shift_id)} ${WEEKDAY_LABELS[wd]}`}
-                        className="w-14 rounded border border-slate-300 px-1 py-1 text-center"
+                        className="w-14 rounded border border-line-strong px-1 py-1 text-center"
                         onChange={(e) => change((all) => all.map((x) => x.key === r.key ? { ...x, counts: x.counts.map((c, i) => i === wd ? Math.max(0, Math.floor(Number(e.target.value) || 0)) : c) } : x))}
                       />
                     </td>
                   ))}
                   <td className={tableCls.td}>
-                    <button aria-label="Remover posto" className="rounded p-1 text-danger hover:bg-red-50" onClick={() => change((all) => all.filter((x) => x.key !== r.key))}><Trash2 className="size-4" /></button>
+                    <button aria-label="Remover posto" className="rounded p-1 text-danger-fg hover:bg-danger-soft" onClick={() => change((all) => all.filter((x) => x.key !== r.key))}><Trash2 className="size-4" /></button>
                   </td>
                 </tr>
               ))}
-              <tr className="bg-slate-50 font-semibold">
+              <tr className="bg-surface font-semibold">
                 <td className={tableCls.td}>Total por dia</td>
                 {totals.map((t, i) => <td key={i} className={`${tableCls.td} text-center`}>{t}</td>)}
                 <td className={tableCls.td} />
@@ -143,7 +143,7 @@ export function CoveragePage() {
       </Card>
 
       {error && <ErrorBox message={error} />}
-      {saved && <p role="status" className="text-sm text-ok">Cobertura salva.</p>}
+      {saved && <p role="status" className="text-sm text-success-fg">Cobertura salva.</p>}
       <div className="flex items-center gap-3">
         <Button
           variant="primary" loading={saving} disabled={!dirty}
@@ -156,7 +156,7 @@ export function CoveragePage() {
             } catch (e) { setError(friendlyError(e)) } finally { setSaving(false) }
           }}
         >Salvar cobertura</Button>
-        {dirty && <span className="text-sm text-warn">Há alterações não salvas.</span>}
+        {dirty && <span className="text-sm text-warn-fg">Há alterações não salvas.</span>}
       </div>
     </div>
   )

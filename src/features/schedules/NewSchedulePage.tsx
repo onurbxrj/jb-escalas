@@ -1,271 +1,384 @@
-import { useMemo, useState } from 'react'
+import { Check, Download, Save } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner } from '@/components/ui'
+import { useAuth } from '@/app/auth'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  ErrorBox,
+  Field,
+  Input,
+  PageHeader,
+  Select,
+  Skeleton,
+  Textarea,
+  useToast,
+} from '@/components/ui'
+import { WEEKDAY_LABELS, addDays, diffDays, expandToFullWeeks, startOfWeek } from '@/domain/calculations/dates'
 import { simulate5x2 } from '@/domain/calculations/simulator'
-import { WEEKDAY_LABELS, diffDays, expandToFullWeeks } from '@/domain/calculations/dates'
-import { dmy } from '@/domain/scheduling/documents'
-import type { GenerationResult } from '@/domain/scheduling/types'
+import { dmy } from '@/domain/export/build'
+import { applyChange } from '@/domain/scheduling/insights'
+import type { Entry, GenerationResult, ScheduleContext } from '@/domain/scheduling/types'
 import { validateSchedule } from '@/domain/validation/validateSchedule'
+import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
+import { todayInSaoPaulo } from '@/lib/today'
+import { listHolidays } from '@/services/db'
 import { runEngine } from '@/services/runEngine'
-import { buildGenerationInput, saveGeneratedDraft } from '@/services/schedules'
+import { approveSchedule, buildGenerationInput, saveGeneratedDraft } from '@/services/schedules'
 import type { LoadedInput } from '@/services/schedules'
-import { DiagnosticsPanel, GENERATION_LABEL, ScheduleViewer } from './ScheduleParts'
+import { DiagnosticsPanel, GENERATION_LABEL } from './ScheduleParts'
+import { ScheduleWorkspace } from './ScheduleWorkspace'
 
-const STEPS = ['Seleção', 'Conferência', 'Cobertura', 'Geração', 'Resultado']
+const STEPS = ['Configurar', 'Gerar e conferir', 'Finalizar']
+const LAST_STORE = 'jb-escalas:ultima-loja'
+const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
+
+/** Segunda a domingo da próxima semana (sugestão para quem gera a escala recorrente). */
+function nextWeek(today: string) {
+  const start = addDays(startOfWeek(today), 7)
+  return { start, end: addDays(start, 6) }
+}
+function nextMonth(today: string) {
+  const y = Number(today.slice(0, 4))
+  const m = Number(today.slice(5, 7))
+  const ny = m === 12 ? y + 1 : y
+  const nm = m === 12 ? 1 : m + 1
+  const first = `${ny}-${String(nm).padStart(2, '0')}-01`
+  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate()
+  return { start: first, end: `${ny}-${String(nm).padStart(2, '0')}-${String(last).padStart(2, '0')}` }
+}
 
 export function NewSchedulePage() {
   const navigate = useNavigate()
+  const toast = useToast()
+  const { isAdmin } = useAuth()
   const [params] = useSearchParams()
   const lookups = useLookups()
+  const holidaysQ = useAsync(listHolidays, [])
+  const today = todayInSaoPaulo()
+  const suggested = useMemo(() => nextWeek(today), [today])
+
   const [step, setStep] = useState(0)
-  const [storeId, setStoreId] = useState(params.get('loja') ?? '')
-  const [start, setStart] = useState('')
-  const [end, setEnd] = useState('')
+  const [storeId, setStoreId] = useState(params.get('loja') ?? localStorage.getItem(LAST_STORE) ?? '')
+  const [start, setStart] = useState<string>(suggested.start)
+  const [end, setEnd] = useState<string>(suggested.end)
   const [loaded, setLoaded] = useState<LoadedInput | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
   const [excluded, setExcluded] = useState<string[]>([])
   const [result, setResult] = useState<GenerationResult | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [history, setHistory] = useState<Entry[][]>([])
+  const [generating, setGenerating] = useState(false)
+  const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [justification, setJustification] = useState('')
+  const reqRef = useRef(0)
+
+  const stores = lookups.stores.filter((s) => s.active)
+  // loja padrão: a única disponível, ou a última usada
+  useEffect(() => {
+    if (!storeId && stores.length === 1) setStoreId((stores[0] as { id: string }).id)
+  }, [stores, storeId])
 
   const periodError = useMemo(() => {
-    if (!start || !end) return null
+    if (!start || !end) return 'Informe o período.'
     if (end < start) return 'A data final deve ser igual ou posterior à data inicial.'
     if (diffDays(start, end) > 92) return 'O período máximo é de cerca de 3 meses.'
     return null
   }, [start, end])
-  const canStart = !!storeId && !!start && !!end && !periodError
+
+  // carrega equipe, turnos, cobertura, regras e histórico automaticamente
+  useEffect(() => {
+    if (!storeId || periodError) return void setLoaded(null)
+    const id = ++reqRef.current
+    setLoading(true)
+    setLoadError(null)
+    const t = window.setTimeout(() => {
+      buildGenerationInput(storeId, start, end)
+        .then((l) => { if (id === reqRef.current) { setLoaded(l); setExcluded([]) } })
+        .catch((e) => { if (id === reqRef.current) setLoadError(friendlyError(e)) })
+        .finally(() => { if (id === reqRef.current) setLoading(false) })
+    }, 250)
+    return () => window.clearTimeout(t)
+  }, [storeId, start, end, periodError])
 
   const dept = (id: string) => lookups.departments.find((d) => d.id === id)?.name ?? '—'
-  const shiftName = (id: string) => lookups.shifts.find((s) => s.id === id)?.name ?? id
-  const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
-
-  async function goConfer() {
-    setBusy(true)
-    setError(null)
-    try {
-      setLoaded(await buildGenerationInput(storeId, start, end))
-      setExcluded([])
-      setStep(1)
-    } catch (e) {
-      setError(friendlyError(e))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const roleName = (id: string) => lookups.roles.find((r) => r.id === id)?.name ?? '—'
 
   const input = useMemo(() => {
     if (!loaded) return null
     const ex = new Set(excluded)
     return { ...loaded.input, employees: loaded.input.employees.filter((e) => !ex.has(e.id)) }
   }, [loaded, excluded])
+  const active = useMemo(() => (input ? input.employees.filter((e) => e.active) : []), [input])
+  const perDay = useMemo(() => WEEKDAY_LABELS.map((_, wd) => (input?.coverages ?? []).filter((c) => c.weekday === wd).reduce((s, c) => s + c.minCount, 0)), [input])
+  const sim = useMemo(() => (input ? simulate5x2({ employeeWeeklyMinutes: active.map((e) => e.weeklyMinutes), minPerDay: perDay }) : null), [input, active, perDay])
 
-  const perDay = useMemo(
-    () => WEEKDAY_LABELS.map((_, wd) => (input?.coverages ?? []).filter((c) => c.weekday === wd).reduce((s, c) => s + c.minCount, 0)),
-    [input],
-  )
-  const sim = useMemo(
-    () => (input ? simulate5x2({ employeeWeeklyMinutes: input.employees.filter((e) => e.active).map((e) => e.weeklyMinutes), minPerDay: perDay }) : null),
-    [input, perDay],
+  const alerts: { tone: 'warn' | 'danger'; text: string }[] = []
+  if (input) {
+    if (input.shifts.length === 0) alerts.push({ tone: 'danger', text: 'A loja não possui turnos ativos. Cadastre turnos antes de gerar.' })
+    if (input.coverages.length === 0) alerts.push({ tone: 'warn', text: 'Nenhuma cobertura mínima foi configurada: a escala será gerada sem metas de cobertura.' })
+    if (active.length === 0) alerts.push({ tone: 'danger', text: 'Nenhum funcionário ativo participará da escala.' })
+    if (input.rules.length === 0) alerts.push({ tone: 'danger', text: 'Não há regra trabalhista vigente no período. Cadastre em Configurações.' })
+    else if (!input.rules.some((r) => r.rhValidated)) alerts.push({ tone: 'warn', text: 'As regras trabalhistas ainda não foram validadas pelo RH: a escala poderá ser gerada e salva como rascunho, mas não aprovada oficialmente.' })
+    if (sim && sim.additionalHires > 0) alerts.push({ tone: 'warn', text: `Estimativa: faltam cerca de ${sim.additionalHires} funcionário(s) para atender a cobertura mínima.` })
+  }
+  const blocking = alerts.some((a) => a.tone === 'danger')
+
+  const ctx: ScheduleContext | null = useMemo(() => (input ? { employees: active, shifts: input.shifts, rules: input.rules, absences: input.absences, coverages: input.coverages, history: input.history } : null), [input, active])
+  const range = result ? { rangeStart: result.rangeStart, rangeEnd: result.rangeEnd } : null
+  const validation = useMemo(() => (ctx && range ? validateSchedule(ctx, entries, range) : null), [ctx, range?.rangeStart, range?.rangeEnd, entries]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dirtyKeys = useMemo(() => {
+    if (!result) return new Set<string>()
+    const orig = new Map(result.entries.map((e) => [`${e.employeeId}|${e.date}`, JSON.stringify([e.kind, e.shiftId, e.start, e.end, e.breakMinutes])]))
+    return new Set(entries.filter((e) => orig.get(`${e.employeeId}|${e.date}`) !== JSON.stringify([e.kind, e.shiftId, e.start, e.end, e.breakMinutes])).map((e) => `${e.employeeId}|${e.date}`))
+  }, [result, entries])
+
+  const gridEmployees = useMemo(
+    () => (loaded ? active.map((e) => { const row = loaded.employeeRows.find((r) => r.id === e.id); return { id: e.id, name: e.name, role: roleName(row?.job_role_id ?? ''), department: dept(e.departmentId) } }) : []),
+    [loaded, active, lookups.roles, lookups.departments], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   async function generate() {
     if (!input) return
-    setBusy(true)
+    setGenerating(true)
     setError(null)
+    setStep(1)
     try {
-      setResult(await runEngine(input))
-      setStep(4)
+      const r = await runEngine(input)
+      setResult(r)
+      setEntries(r.entries)
+      setHistory([])
+      localStorage.setItem(LAST_STORE, storeId)
     } catch (e) {
       setError(friendlyError(e))
     } finally {
-      setBusy(false)
+      setGenerating(false)
     }
   }
 
-  const gridEmployees = (input?.employees ?? []).filter((e) => e.active).map((e) => ({ id: e.id, name: e.name, department: dept(e.departmentId) }))
-  const validation = useMemo(
-    () => (result && input ? validateSchedule({ ...input, employees: input.employees.filter((e) => e.active) }, result.entries, { rangeStart: result.rangeStart, rangeEnd: result.rangeEnd }) : null),
-    [result, input],
-  )
+  const missingTotal = validation?.deficits.reduce((s, d) => s + d.missing, 0) ?? 0
+  const rulesPending = !!input && input.rules.some((r) => !r.rhValidated)
+  const canApprove = isAdmin && !!validation && validation.conflicts.length === 0 && !rulesPending && (missingTotal === 0 || justification.trim().length >= 10)
 
-  const alerts: string[] = []
-  if (input) {
-    if (input.shifts.length === 0) alerts.push('A loja não possui turnos ativos. Cadastre turnos antes de gerar.')
-    if (input.coverages.length === 0) alerts.push('Nenhuma cobertura mínima foi configurada para esta loja.')
-    if (!input.rules.some((r) => r.rhValidated)) alerts.push('As regras trabalhistas ainda não foram validadas pelo RH: a escala poderá ser gerada e salva como rascunho, mas não poderá ser aprovada oficialmente.')
-    if (input.employees.filter((e) => e.active).length === 0) alerts.push('Nenhum funcionário ativo participará da escala.')
+  async function save(then: 'abrir' | 'exportar' | 'aprovar') {
+    if (!input || !result || !validation) return
+    setSaving(then)
+    setError(null)
+    try {
+      const final: GenerationResult = { ...result, entries, conflicts: validation.conflicts, deficits: validation.deficits, warnings: validation.warnings }
+      const id = await saveGeneratedDraft(storeId, input, final, loaded?.employeeRows ?? [])
+      if (then === 'aprovar') {
+        await approveSchedule(id, justification.trim() || null)
+        toast.success('Escala aprovada')
+      } else toast.success('Rascunho salvo')
+      navigate(`/escalas/${id}${then === 'exportar' ? '?exportar=1' : ''}`)
+    } catch (e) {
+      setError(friendlyError(e))
+    } finally {
+      setSaving(null)
+    }
   }
+
+  const presets = [
+    { label: 'Próxima semana', ...nextWeek(today) },
+    { label: 'Próximas 4 semanas', start: nextWeek(today).start, end: addDays(nextWeek(today).start, 27) },
+    { label: 'Próximo mês', ...nextMonth(today) },
+  ]
+  const full = start && end && !periodError ? expandToFullWeeks(start, end) : null
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Nova escala" subtitle="Fluxo guiado em 5 etapas." />
-      <ol className="flex flex-wrap gap-2 text-sm" aria-label="Etapas">
+      <PageHeader title="Nova escala" subtitle="Em três passos: configure, confira e finalize." />
+      <ol className="flex flex-wrap gap-2 text-body" aria-label="Etapas">
         {STEPS.map((s, i) => (
-          <li key={s} aria-current={i === step ? 'step' : undefined} className={`rounded-full px-3 py-1 ${i === step ? 'bg-ink text-white' : i < step ? 'bg-brand/60' : 'bg-slate-200 text-slate-600'}`}>
-            {i + 1}. {s}
+          <li key={s} aria-current={i === step ? 'step' : undefined} className={`flex items-center gap-2 rounded-full px-3 py-1 ${i === step ? 'bg-ink font-semibold text-white' : i < step ? 'bg-brand-soft text-ink' : 'bg-surface-2 text-muted-strong'}`}>
+            <span className="num flex size-5 items-center justify-center rounded-full bg-white/20 text-caption">{i < step ? <Check className="size-3" aria-hidden /> : i + 1}</span> {s}
           </li>
         ))}
       </ol>
       {error && <ErrorBox message={error} />}
 
+      {/* ETAPA 1 — CONFIGURAR */}
       {step === 0 && (
-        <Card>
-          <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid gap-4 lg:grid-cols-[minmax(320px,420px)_1fr]">
+          <Card className="space-y-4">
+            <h2 className="text-heading font-semibold">Loja e período</h2>
             <Field label="Loja">
               {(id) => (
                 <Select id={id} value={storeId} onChange={(e) => setStoreId(e.target.value)}>
                   <option value="">Selecione…</option>
-                  {lookups.stores.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </Select>
               )}
             </Field>
-            <Field label="Data inicial">{(id) => <Input id={id} type="date" value={start} onChange={(e) => setStart(e.target.value)} />}</Field>
-            <Field label="Data final" error={periodError ?? undefined}>{(id) => <Input id={id} type="date" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
-            <Field label="Regime de escala">{(id) => <Select id={id} disabled><option>5x2</option></Select>}</Field>
-          </div>
-          {start && end && !periodError && (() => {
-            const r = expandToFullWeeks(start, end)
-            return r.start !== start || r.end !== end ? <p className="mt-2 text-xs text-muted">A escala será gerada em semanas completas ({dmy(r.start)} a {dmy(r.end)}) para validar a transição entre semanas e meses.</p> : null
-          })()}
-          <div className="mt-4 flex justify-end">
-            <Button variant="primary" disabled={!canStart || lookups.loading} loading={busy} onClick={() => void goConfer()}>Continuar</Button>
-          </div>
-        </Card>
-      )}
-
-      {step === 1 && input && loaded && (
-        <div className="space-y-3">
-          <Card>
-            <h2 className="mb-2 font-semibold">Funcionários participantes</h2>
-            {loaded.input.employees.length === 0 ? <EmptyState title="Nenhum funcionário cadastrado nesta loja." /> : (
-              <ul className="grid gap-1 text-sm sm:grid-cols-2">
-                {loaded.input.employees.map((e) => (
-                  <li key={e.id}>
-                    <label className="flex items-center gap-2">
-                      <input type="checkbox" disabled={!e.active} checked={e.active && !excluded.includes(e.id)} onChange={(ev) => setExcluded(ev.target.checked ? excluded.filter((x) => x !== e.id) : [...excluded, e.id])} />
-                      {e.name} <span className="text-muted">({dept(e.departmentId)})</span>
-                      {!e.active && <Badge>Inativo — não participa</Badge>}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-          <div className="grid gap-3 lg:grid-cols-3">
-            <Card>
-              <h2 className="mb-2 font-semibold">Turnos disponíveis</h2>
-              <ul className="space-y-1 text-sm">{input.shifts.map((s) => <li key={s.id}>{s.name} — {Math.floor(s.netMinutes / 60)}h{String(s.netMinutes % 60).padStart(2, '0')} líquidas</li>)}</ul>
-              {input.shifts.length === 0 && <p className="text-sm text-muted">Nenhum turno ativo.</p>}
-            </Card>
-            <Card>
-              <h2 className="mb-2 font-semibold">Ausências no período</h2>
-              {input.absences.length === 0 ? <p className="text-sm text-muted">Nenhuma ausência registrada.</p> : (
-                <ul className="space-y-1 text-sm">
-                  {input.absences.map((a, i) => <li key={i}>{input.employees.find((e) => e.id === a.employeeId)?.name}: {a.kind} de {dm(a.startDate)} a {dm(a.endDate)}</li>)}
-                </ul>
-              )}
-            </Card>
-            <Card>
-              <h2 className="mb-2 font-semibold">Regras aplicáveis</h2>
-              <ul className="space-y-1 text-sm">
-                {input.rules.map((r) => (
-                  <li key={r.id}>{r.name} <Badge tone={r.rhValidated ? 'ok' : 'warn'}>{r.rhValidated ? 'Validada pelo RH' : 'Não validada'}</Badge></li>
-                ))}
-              </ul>
-              {input.rules.length === 0 && <p className="text-sm text-danger">Nenhuma regra vigente no período.</p>}
-            </Card>
-          </div>
-          <div className="flex justify-between">
-            <Button onClick={() => setStep(0)}>Voltar</Button>
-            <Button variant="primary" onClick={() => setStep(2)}>Continuar</Button>
-          </div>
-        </div>
-      )}
-
-      {step === 2 && input && sim && (
-        <div className="space-y-3">
-          <Card>
-            <h2 className="mb-2 font-semibold">Necessidades mínimas por dia</h2>
-            <div className="grid grid-cols-7 gap-2 text-center text-sm">
-              {WEEKDAY_LABELS.map((d, i) => <div key={d} className="rounded border border-slate-200 p-2"><div className="text-xs text-muted">{d.slice(0, 3)}</div><div className="text-lg font-bold">{perDay[i]}</div></div>)}
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Períodos sugeridos">
+              {presets.map((p) => (
+                <Button key={p.label} size="sm" variant={start === p.start && end === p.end ? 'primary' : 'secondary'} onClick={() => { setStart(p.start); setEnd(p.end) }}>{p.label}</Button>
+              ))}
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Data inicial">{(id) => <Input id={id} type="date" value={start} onChange={(e) => setStart(e.target.value)} />}</Field>
+              <Field label="Data final" error={periodError ?? undefined}>{(id) => <Input id={id} type="date" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
+            </div>
+            {full && (full.start !== start || full.end !== end) && <p className="text-caption text-muted-strong">A escala é gerada em semanas completas ({dmy(full.start)} a {dmy(full.end)}) para validar a transição entre semanas e meses.</p>}
+            <Field label="Regime de escala">{(id) => <Select id={id} disabled><option>5x2 (5 dias de trabalho, 2 de folga)</option></Select>}</Field>
+            <Button variant="primary" className="w-full" disabled={!input || blocking || active.length === 0 || loading} loading={generating} onClick={() => void generate()}>
+              GERAR ESCALA
+            </Button>
           </Card>
-          <Card>
-            <h2 className="mb-2 font-semibold">Resultado preliminar (simulação agregada)</h2>
-            <p className="text-sm">Capacidade <strong>{sim.capacityPersonDays}</strong> pessoa-dias · Necessidade <strong>{sim.demandPersonDays}</strong> · {sim.balancePersonDays < 0 ? <span className="text-danger">Déficit {sim.deficitPersonDays}</span> : <span className="text-ok">Sobra {sim.balancePersonDays}</span>} · Equipe mínima teórica <strong>{sim.theoreticalMinTeam}</strong>{sim.additionalHires > 0 && <> · <span className="text-danger">faltam ~{sim.additionalHires} funcionário(s)</span></>}</p>
-            <p className="mt-1 text-xs text-muted">Estimativa agregada: a viabilidade real por turno e função é avaliada ao gerar.</p>
-          </Card>
-          {alerts.length > 0 && <Card className="border-amber-300 bg-amber-50"><h2 className="mb-1 font-semibold">Alertas de configuração</h2><ul className="list-disc space-y-1 pl-5 text-sm">{alerts.map((a) => <li key={a}>{a}</li>)}</ul></Card>}
-          <div className="flex justify-between">
-            <Button onClick={() => setStep(1)}>Voltar</Button>
-            <Button variant="primary" onClick={() => setStep(3)}>Continuar</Button>
+
+          <div className="space-y-3">
+            {!storeId && <EmptyState title="Escolha uma loja">Os funcionários, turnos, cobertura e regras serão carregados automaticamente.</EmptyState>}
+            {storeId && loading && <div role="status" aria-label="Carregando configuração" className="space-y-2"><Skeleton className="h-24" /><Skeleton className="h-40" /></div>}
+            {loadError && <ErrorBox message={loadError} />}
+            {input && !loading && (
+              <>
+                {alerts.map((a) => <Alert key={a.text} tone={a.tone}>{a.text}</Alert>)}
+                <Card className="space-y-3">
+                  <h2 className="text-heading font-semibold">Configuração carregada</h2>
+                  <dl className="grid gap-3 sm:grid-cols-3">
+                    <div><dt className="text-caption text-muted-strong">Funcionários participantes</dt><dd className="num text-title font-bold">{active.length}</dd></div>
+                    <div><dt className="text-caption text-muted-strong">Turnos ativos</dt><dd className="num text-title font-bold">{input.shifts.length}</dd></div>
+                    <div><dt className="text-caption text-muted-strong">Ausências no período</dt><dd className="num text-title font-bold">{input.absences.length}</dd></div>
+                  </dl>
+                  <div className="flex flex-wrap items-center gap-2 text-body">
+                    <span className="text-muted-strong">Regras:</span>
+                    {input.rules.map((r) => <Badge key={r.id} tone={r.rhValidated ? 'ok' : 'warn'}>{r.name}: {r.rhValidated ? 'validada pelo RH' : 'não validada'}</Badge>)}
+                  </div>
+                  {sim && (
+                    <p className="text-body text-muted-strong">
+                      Simulação: capacidade <strong className="num text-fg">{sim.capacityPersonDays}</strong> pessoa-dias × necessidade <strong className="num text-fg">{sim.demandPersonDays}</strong>
+                      {sim.balancePersonDays < 0 ? <> · <span className="font-semibold text-danger-fg">déficit {sim.deficitPersonDays}</span></> : <> · <span className="font-semibold text-success-fg">sobra {sim.balancePersonDays}</span></>}. É uma estimativa agregada; a viabilidade real é avaliada ao gerar.
+                    </p>
+                  )}
+                </Card>
+                <details className="rounded-card border border-line bg-white p-4">
+                  <summary className="cursor-pointer text-body font-semibold">Ajustar participantes, turnos e ausências</summary>
+                  <div className="mt-3 grid gap-4 md:grid-cols-2">
+                    <div>
+                      <p className="mb-1 text-body font-medium">Funcionários</p>
+                      <ul className="max-h-56 space-y-1 overflow-auto">
+                        {loaded?.input.employees.map((e) => (
+                          <li key={e.id}>
+                            <Checkbox disabled={!e.active} checked={e.active && !excluded.includes(e.id)} onChange={(ev) => setExcluded(ev.target.checked ? excluded.filter((x) => x !== e.id) : [...excluded, e.id])} label={<>{e.name} <span className="text-muted-strong">({dept(e.departmentId)})</span> {!e.active && <Badge>Inativo</Badge>}</>} />
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="space-y-3">
+                      <div>
+                        <p className="mb-1 text-body font-medium">Turnos disponíveis</p>
+                        <ul className="space-y-0.5 text-body">{input.shifts.map((s) => <li key={s.id}>{s.name} — {Math.floor(s.netMinutes / 60)}h{String(s.netMinutes % 60).padStart(2, '0')} líquidas</li>)}</ul>
+                      </div>
+                      <div>
+                        <p className="mb-1 text-body font-medium">Ausências</p>
+                        {input.absences.length === 0 ? <p className="text-body text-muted-strong">Nenhuma no período.</p> : <ul className="space-y-0.5 text-body">{input.absences.map((a, i) => <li key={i}>{input.employees.find((e) => e.id === a.employeeId)?.name}: {a.kind} de {dm(a.startDate)} a {dm(a.endDate)}</li>)}</ul>}
+                      </div>
+                    </div>
+                  </div>
+                </details>
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {step === 3 && (
-        <Card className="space-y-3 text-center">
-          <p className="text-sm text-muted">O algoritmo é determinístico: as mesmas informações geram sempre a mesma escala. Nenhuma regra obrigatória é flexibilizada.</p>
-          <Button variant="primary" className="px-8 py-3 text-base" loading={busy} onClick={() => void generate()}>GERAR ESCALA</Button>
-          <div><Button onClick={() => setStep(2)}>Voltar</Button></div>
-        </Card>
-      )}
-
-      {step === 4 && result && input && validation && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <Badge tone={GENERATION_LABEL[result.status].tone}>{GENERATION_LABEL[result.status].label}</Badge>
-            <span className="text-sm text-muted">{result.iterations} reotimizações na busca local</span>
-          </div>
-          {result.status === 'config_invalida' ? (
-            <DiagnosticsPanel conflicts={[]} deficits={[]} warnings={result.warnings} diagnostics={result.diagnostics} names={{ shift: shiftName, dept }} label={dm} />
-          ) : (
+      {/* ETAPA 2 — GERAR E CONFERIR */}
+      {step === 1 && (
+        <div className="space-y-4">
+          {generating && <div role="status" aria-label="Gerando escala" className="space-y-2"><Skeleton className="h-12" /><Skeleton className="h-72" /></div>}
+          {!generating && result && result.status === 'config_invalida' && (
             <>
-              <ScheduleViewer
+              <Badge tone="danger">{GENERATION_LABEL.config_invalida.label}</Badge>
+              <DiagnosticsPanel conflicts={[]} deficits={[]} warnings={result.warnings} diagnostics={result.diagnostics} names={{ shift: (x) => x, dept }} label={dm} />
+              <Button onClick={() => setStep(0)}>Voltar e ajustar a configuração</Button>
+            </>
+          )}
+          {!generating && result && result.status !== 'config_invalida' && validation && ctx && (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <Badge tone={GENERATION_LABEL[result.status].tone}>{GENERATION_LABEL[result.status].label}</Badge>
+                <span className="text-body text-muted-strong">Clique em uma célula para ajustar; o impacto é recalculado na hora.</span>
+              </div>
+              <ScheduleWorkspace
                 employees={gridEmployees}
-                entries={result.entries}
+                entries={entries}
+                ctx={ctx}
+                validation={validation}
                 rangeStart={result.rangeStart}
                 rangeEnd={result.rangeEnd}
                 periodStart={start}
                 periodEnd={end}
-                conflicts={result.conflicts}
-                coverage={validation.coverage}
-                deficits={result.deficits}
+                today={today}
+                holidays={new Map((holidaysQ.data ?? []).filter((h) => h.store_id === null || h.store_id === storeId).map((h) => [h.holiday_date, h.name]))}
+                deptName={dept}
+                storeName={stores.find((s) => s.id === storeId)?.name}
+                dirtyKeys={dirtyKeys}
+                actions={
+                  <Button disabled={history.length === 0} onClick={() => { const prev = history[history.length - 1]; if (prev) { setEntries(prev); setHistory(history.slice(0, -1)) } }}>Desfazer</Button>
+                }
+                edit={{
+                  onApply: (e) => { setHistory((h) => [...h, entries]); setEntries(applyChange(entries, e)) },
+                  onSwap: (employeeId, date, otherId) => {
+                    const a = entries.find((x) => x.employeeId === employeeId && x.date === date)
+                    const b = entries.find((x) => x.employeeId === otherId && x.date === date)
+                    if (!a || !b) return
+                    setHistory((h) => [...h, entries])
+                    setEntries(entries.map((x) => (x === a ? { ...b, employeeId } : x === b ? { ...a, employeeId: otherId } : x)))
+                  },
+                }}
               />
-              <DiagnosticsPanel conflicts={result.conflicts} deficits={result.deficits} warnings={result.warnings} diagnostics={result.diagnostics} names={{ shift: shiftName, dept }} label={dm} />
+              <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={validation.warnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />
+              <div className="flex flex-wrap justify-between gap-2">
+                <div className="flex gap-2">
+                  <Button onClick={() => setStep(0)}>Voltar</Button>
+                  <Button loading={generating} onClick={() => void generate()}>Gerar novamente</Button>
+                </div>
+                <Button variant="primary" onClick={() => setStep(2)}>Continuar</Button>
+              </div>
             </>
           )}
-          <div className="flex flex-wrap justify-between gap-2">
-            <Button onClick={() => setStep(3)}>Gerar novamente</Button>
-            <div className="flex gap-2">
-              {result.status === 'config_invalida' && <Button onClick={() => setStep(2)}>Revisar configuração</Button>}
-              {result.status !== 'config_invalida' && (
-                <Button
-                  variant="primary"
-                  loading={busy}
-                  onClick={async () => {
-                    setBusy(true)
-                    setError(null)
-                    try {
-                      const id = await saveGeneratedDraft(storeId, input, result, loaded?.employeeRows ?? [])
-                      navigate(`/escalas/${id}`)
-                    } catch (e) {
-                      setError(friendlyError(e))
-                    } finally {
-                      setBusy(false)
-                    }
-                  }}
-                >
-                  Salvar como rascunho{result.status !== 'viavel' ? ' (incompleta)' : ''}
-                </Button>
-              )}
-            </div>
-          </div>
         </div>
       )}
-      {lookups.loading && <Spinner />}
+
+      {/* ETAPA 3 — FINALIZAR */}
+      {step === 2 && result && validation && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="space-y-3">
+            <h2 className="text-heading font-semibold">Resumo</h2>
+            <dl className="space-y-2 text-body">
+              <div className="flex justify-between"><dt className="text-muted-strong">Loja</dt><dd className="font-medium">{stores.find((s) => s.id === storeId)?.name}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-strong">Período</dt><dd className="font-medium">{dmy(start)} a {dmy(end)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-strong">Funcionários</dt><dd className="num font-medium">{active.length}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-strong">Violações obrigatórias</dt><dd className={`num font-semibold ${validation.conflicts.length ? 'text-danger-fg' : 'text-success-fg'}`}>{validation.conflicts.length}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-strong">Postos sem cobertura</dt><dd className={`num font-semibold ${missingTotal ? 'text-warn-fg' : 'text-success-fg'}`}>{missingTotal}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-strong">Alterações manuais</dt><dd className="num font-medium">{dirtyKeys.size}</dd></div>
+            </dl>
+            {validation.conflicts.length > 0 && <Alert tone="danger">Há violações de regra obrigatória: a escala pode ser salva como rascunho, mas não pode ser aprovada.</Alert>}
+            {rulesPending && <Alert tone="warn">Regras trabalhistas ainda não validadas pelo RH: aprovação oficial bloqueada.</Alert>}
+            {missingTotal > 0 && isAdmin && (
+              <Field label="Justificativa do déficit (necessária para aprovar)" hint="Mínimo de 10 caracteres.">{(id) => <Textarea id={id} value={justification} onChange={(e) => setJustification(e.target.value)} />}</Field>
+            )}
+          </Card>
+          <Card className="space-y-3">
+            <h2 className="text-heading font-semibold">O que fazer agora?</h2>
+            <Button variant="primary" className="w-full" loading={saving === 'abrir'} disabled={!!saving} onClick={() => void save('abrir')}><Save className="size-4" aria-hidden /> Salvar como rascunho</Button>
+            <Button className="w-full" loading={saving === 'exportar'} disabled={!!saving} onClick={() => void save('exportar')}><Download className="size-4" aria-hidden /> Salvar e exportar</Button>
+            {isAdmin && <Button className="w-full" loading={saving === 'aprovar'} disabled={!!saving || !canApprove} onClick={() => void save('aprovar')}><Check className="size-4" aria-hidden /> Salvar e aprovar</Button>}
+            {isAdmin && !canApprove && <p className="text-caption text-muted-strong">Para aprovar: sem violações, regras validadas pelo RH{missingTotal > 0 ? ' e justificativa do déficit' : ''}.</p>}
+            {!isAdmin && <p className="text-caption text-muted-strong">A aprovação é feita por um administrador. Salve como rascunho e envie para revisão.</p>}
+            <Button onClick={() => setStep(1)}>Voltar para a conferência</Button>
+          </Card>
+        </div>
+      )}
     </div>
   )
 }

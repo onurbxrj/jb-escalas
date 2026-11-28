@@ -1,32 +1,33 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import * as fs from 'node:fs'
 import { loginAs, must } from '../src/tests/dbHelpers'
 
 const rand = Math.random().toString(36).slice(2, 7).toUpperCase()
 const STORE = `Loja E2E ${rand}`
+let approvedScheduleUrl = ''
 
 async function login(page: Page, email: string) {
   await page.goto('/login')
   await page.getByLabel('E-mail').fill(email)
   await page.getByLabel('Senha').fill('demo1234')
   await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page.getByRole('heading', { name: 'Painel inicial' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible()
 }
 
+/** Assistente de 3 passos: configurar → gerar e conferir → finalizar (salvar como rascunho). */
 async function generateAndSave(page: Page, start: string, end: string) {
   await page.goto('/escalas/nova')
   await page.getByLabel('Loja', { exact: true }).selectOption({ label: STORE })
   await page.getByLabel('Data inicial').fill(start)
   await page.getByLabel('Data final').fill(end)
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await expect(page.getByText('Funcionários participantes')).toBeVisible()
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await expect(page.getByText('Resultado preliminar')).toBeVisible()
-  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page.getByText('Configuração carregada')).toBeVisible()
   await page.getByRole('button', { name: 'GERAR ESCALA' }).click()
   await expect(page.getByText('Viável — cobertura atendida')).toBeVisible()
+  await page.getByRole('button', { name: 'Continuar' }).click()
   await page.getByRole('button', { name: /Salvar como rascunho/ }).click()
   await expect(page).toHaveURL(/\/escalas\/[0-9a-f-]{36}$/)
+  await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeVisible()
 }
 
 test.describe.serial('JB Escalas — fluxo completo', () => {
@@ -67,9 +68,12 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await page.getByRole('button', { name: 'Salvar turno' }).click()
     await expect(page.getByRole('cell', { name: 'Abertura' }).first()).toBeVisible()
 
-    // funcionário pela interface
+    // funcionário pela interface (formulário em 3 grupos, validação junto ao campo)
     await page.getByRole('link', { name: 'Funcionários' }).click()
     await page.getByRole('button', { name: 'Novo funcionário' }).click()
+    await expect(page.getByText('Informações básicas')).toBeVisible()
+    await expect(page.getByText('Jornada de trabalho')).toBeVisible()
+    await expect(page.getByText('Configurações adicionais')).toBeVisible()
     await page.getByRole('button', { name: 'Salvar funcionário' }).click()
     await expect(page.getByText('Informe o nome completo.')).toBeVisible()
     await page.getByLabel('Nome completo').fill(`Ana E2E ${rand}`)
@@ -78,7 +82,7 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await page.getByLabel('Função', { exact: true }).selectOption({ label: 'Peixeiro' })
     await page.getByLabel('Turno padrão', { exact: true }).selectOption({ index: 1 })
     await page.getByRole('button', { name: 'Salvar funcionário' }).click()
-    await expect(page.getByRole('cell', { name: `Ana E2E ${rand}` })).toBeVisible()
+    await expect(page.getByRole('button', { name: `Ana E2E ${rand}`, exact: true })).toBeVisible()
 
     // demais funcionários por API (a UI de cadastro já foi exercitada acima)
     const admin = await loginAs('admin@demo.local')
@@ -101,9 +105,6 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await page.getByLabel('Turno', { exact: true }).selectOption({ label: 'Abertura' })
     await page.getByRole('button', { name: 'Adicionar' }).click()
     await page.getByLabel('Peixaria Abertura Segunda').fill('2')
-    await page.getByRole('button', { name: 'Salvar cobertura' }).click()
-    await expect(page.getByText('Cobertura salva.')).toBeVisible()
-    // duplicar segunda para os demais dias
     for (const to of ['1', '2', '3', '4', '5', '6']) {
       await page.getByLabel('Copiar de').selectOption('0')
       await page.getByLabel('Para', { exact: true }).selectOption(to)
@@ -115,29 +116,36 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(page.getByLabel('Peixaria Abertura Domingo')).toHaveValue('2')
   })
 
-  test('gera, edita com conflito, bloqueia aprovação até o RH validar, aprova e persiste', async ({ page }) => {
+  test('gera, edita pelo painel lateral, vê o impacto, desfaz, bloqueia aprovação até o RH validar e aprova', async ({ page }) => {
     await login(page, 'admin@demo.local')
     await generateAndSave(page, '2026-12-07', '2026-12-13')
 
-    // grade visível com funcionários e cobertura
-    await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeVisible()
-    await expect(page.getByText(`Ana E2E ${rand}`).first()).toBeVisible()
-    await expect(page.getByText('Nenhum conflito, déficit ou aviso.')).toBeHidden() // há aviso de histórico/regra
+    // grade: agrupada por setor, com função, totais e cobertura
+    await expect(page.getByRole('button', { name: /Peixaria/ }).first()).toBeVisible()
+    await expect(page.getByText('Cobertura operacional')).toBeVisible()
+    await expect(page.getByText('Todos os postos estão cobertos no período exibido.')).toBeVisible()
 
-    // edição manual que viola a regra (6º dia de trabalho) é destacada imediatamente
-    const folgaCell = page.getByRole('button', { name: new RegExp(`Ana E2E ${rand}, \\d\\d/12: Folga`) }).first()
-    await folgaCell.click()
-    await page.getByLabel('Situação do dia').selectOption('trabalho')
-    await page.getByRole('button', { name: 'Aplicar' }).click()
+    // clica numa folga: abre o painel lateral com as consequências, sem cobrir a grade
+    await page.getByRole('button', { name: new RegExp(`Ana E2E ${rand}, \\w+ \\d\\d/12: Folga`) }).first().click()
+    const drawer = page.getByRole('dialog', { name: new RegExp(`Ana E2E ${rand}`) })
+    await expect(drawer).toBeVisible()
+    await drawer.getByRole('button', { name: 'Trabalho', exact: true }).click()
+    await expect(drawer.getByText('Esta alteração cria conflitos')).toBeVisible() // 6º dia + horas acima da jornada
+    await expect(drawer.getByText(/trabalha 6 dias/)).toBeVisible()
+    await drawer.getByRole('button', { name: 'Aplicar alteração' }).click()
+
+    // conflito destacado na grade e aprovação bloqueada por alteração não salva
     await expect(page.getByText('Violações obrigatórias')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Aprovar' })).toBeDisabled() // alterações não salvas
+    await expect(page.getByText(/alteração\(ões\) não salva\(s\)/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Aprovar' })).toBeDisabled()
 
-    // reverter para folga resolve o conflito
-    await page.getByRole('button', { name: new RegExp(`Ana E2E ${rand}, \\d\\d/12: \\d\\d:\\d\\d–`) }).last().click().catch(() => undefined)
-    await page.reload()
-    await expect(page.getByRole('button', { name: 'Validar' })).toBeVisible()
+    // desfazer resolve o conflito
+    await page.getByRole('button', { name: 'Desfazer última alteração' }).click()
+    await expect(page.getByText('Violações obrigatórias')).toBeHidden()
+    await expect(page.getByText(/alteração\(ões\) não salva\(s\)/)).toBeHidden()
+
     await page.getByRole('button', { name: 'Validar' }).click()
-    await expect(page.getByText('Validação concluída.')).toBeVisible()
+    await expect(page.getByText('Validação concluída')).toBeVisible()
 
     // regra demonstrativa não validada: aprovação oficial bloqueada
     await page.getByRole('button', { name: 'Aprovar' }).click()
@@ -155,38 +163,20 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     // nova geração captura a regra validada; aprova e confere persistência
     await generateAndSave(page, '2026-12-14', '2026-12-20')
     await page.getByRole('button', { name: 'Validar' }).click()
-    await expect(page.getByText('Validação concluída.')).toBeVisible()
+    await expect(page.getByText('Validação concluída')).toBeVisible()
     await page.getByRole('button', { name: 'Aprovar' }).click()
     await page.getByRole('button', { name: 'Aprovar escala' }).click()
-    await expect(page.getByText('Escala aprovada.')).toBeVisible()
+    await expect(page.getByText('Escala aprovada', { exact: true }).first()).toBeVisible()
     await page.reload()
     await expect(page.getByText('Aprovada', { exact: true }).first()).toBeVisible()
-    // aprovada: sem edição direta, com opção de nova versão
     await expect(page.getByRole('button', { name: 'Criar nova versão' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Salvar rascunho' })).toHaveCount(0)
-
-    // documento de impressão contém empresa, loja, período e versão
-    const print = page.locator('.print-area')
-    await expect(print).toContainText('Grupo JB Pescados')
-    await expect(print).toContainText(STORE)
-    await expect(print).toContainText('14/12/2026 a 20/12/2026')
-    await expect(print).toContainText('Versão 1')
-
-    // na mídia de IMPRESSÃO o documento aparece e a interface some
-    await page.emulateMedia({ media: 'print' })
-    await expect(print).toBeVisible()
-    await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeHidden()
-    await expect(page.getByRole('navigation', { name: 'Menu principal' })).toBeHidden()
-    await page.emulateMedia({ media: 'screen' })
-    await expect(print).toBeHidden()
-
-    // histórico na lista
-    await page.getByRole('link', { name: 'Escalas' }).click()
-    await expect(page.getByText('Aprovada').first()).toBeVisible()
+    // aprovada: as células não abrem edição
+    await expect(page.getByRole('button', { name: new RegExp(`Ana E2E ${rand}, \\w+ \\d\\d/12`) })).toHaveCount(0)
+    approvedScheduleUrl = page.url()
 
     // a escala APROVADA vira histórico da seguinte: não há aviso de histórico ausente
     await generateAndSave(page, '2026-12-21', '2026-12-27')
-    await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeVisible()
     await expect(page.getByText(/Não há escala anterior no histórico/)).toHaveCount(0)
 
     // restaura a regra demonstrativa como não validada (estado honesto do ambiente local)
@@ -194,18 +184,90 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     must(await admin.from('work_rules').update({ rh_validated: false }).eq('is_default', true).select('id'), 'restaurar regra')
   })
 
-  test('gestor de loja não vê dados de outras lojas e não aprova', async ({ page }) => {
+  test('exporta PDF, Excel, imagem e texto do WhatsApp — arquivos reais, com o conteúdo da escala', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await login(page, 'admin@demo.local')
+    await page.goto(approvedScheduleUrl)
+    await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeVisible()
+    await page.getByRole('button', { name: 'Exportar' }).click()
+    const preview = page.getByTestId('export-preview')
+    await expect(preview.locator('canvas').first()).toBeVisible()
+    await expect(page.getByText(/\d+ páginas?\s·\sA4 paisagem/)).toBeVisible()
+    // aprovada: sem aviso de rascunho
+    await expect(page.getByText(/ainda não está aprovada/)).toHaveCount(0)
+
+    // PDF
+    const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar PDF' }).click()])
+    const pdfBytes = fs.readFileSync((await pdf.path()) as string)
+    expect(pdfBytes.subarray(0, 5).toString()).toBe('%PDF-')
+    expect(pdf.suggestedFilename()).toMatch(/^escala-.*-semanal-2026-12-14_2026-12-20\.pdf$/)
+    expect(pdfBytes.length).toBeGreaterThan(8_000)
+
+    // Excel
+    await page.getByRole('button', { name: 'Excel', exact: true }).click()
+    await expect(page.getByText(/Abas do arquivo: Escala/)).toBeVisible()
+    const [xlsx] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar Excel' }).click()])
+    const buf = fs.readFileSync((await xlsx.path()) as string)
+    expect(buf.subarray(0, 2).toString()).toBe('PK') // zip (xlsx)
+    const mod = (await import('exceljs')) as unknown as { default?: typeof import('exceljs'); Workbook?: typeof import('exceljs').Workbook }
+    const wb = new ((mod.default?.Workbook ?? mod.Workbook) as typeof import('exceljs').Workbook)()
+    await wb.xlsx.load(buf as unknown as ArrayBuffer)
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Escala', 'Detalhado', 'Resumo', 'Cobertura'])
+    const names = Array.from({ length: 7 }, (_, i) => wb.getWorksheet('Escala')!.getRow(6 + i).getCell(1).value)
+    expect(names.filter((n) => String(n).includes(rand)).length).toBe(7) // Ana + 6 funcionários da loja de teste
+
+    // Imagem (PNG): assinatura PNG e largura de alta resolução
+    await page.getByRole('button', { name: 'Imagem', exact: true }).click()
+    await expect(page.getByTestId('png-preview').first()).toBeVisible()
+    const [png] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar imagem' }).click()])
+    const img = fs.readFileSync((await png.path()) as string)
+    expect(img.subarray(1, 4).toString()).toBe('PNG')
+    expect(img.readUInt32BE(16)).toBe(2400) // largura (px) do cabeçalho IHDR
+    expect(png.suggestedFilename()).toMatch(/\.png$/)
+
+    // WhatsApp: texto formatado com dados reais
+    await page.getByRole('button', { name: 'WhatsApp', exact: true }).click()
+    await expect(page.getByTestId('whatsapp-preview')).toContainText('ESCALA DE TRABALHO')
+    await page.getByRole('button', { name: 'Copiar texto' }).click()
+    const clip = (await page.evaluate(() => navigator.clipboard.readText())).split('\r').join('') // o Windows normaliza para CRLF
+    expect(clip.split('\n').slice(0, 3)).toEqual(['ESCALA DE TRABALHO', STORE, 'Período: 14/12 a 20/12'])
+    expect(clip).toMatch(/Funcionário: Ana E2E/)
+    expect(clip).toMatch(/Segunda: (FOLGA|\d\dh)/)
+
+    // troca de loja pela barra da escala (Bangu não tem escala: abre o assistente já com a loja escolhida)
+    await page.keyboard.press('Escape')
+    await page.getByLabel('Loja', { exact: true }).selectOption({ label: 'Peixaria JB de Bangu' })
+    await expect(page).toHaveURL(/\/escalas\/nova\?loja=/)
+    await expect(page.getByRole('heading', { name: 'Nova escala' })).toBeVisible()
+    await page.goto(approvedScheduleUrl)
+    await page.getByRole('button', { name: 'Exportar' }).click()
+    await expect(preview.locator('canvas').first()).toBeVisible()
+
+    // modelos gerencial e individual mudam o documento
+    await page.getByRole('button', { name: 'PDF', exact: true }).click()
+    await page.getByText('Relatório gerencial').click()
+    await expect(preview.locator('canvas').first()).toBeVisible()
+    await page.getByText('Escala individual').click()
+    await expect(page.getByText(/\d+ páginas/)).toBeVisible()
+  })
+
+  test('gestor de loja não vê dados de outras lojas, não acessa escala alheia nem exporta', async ({ page }) => {
     await login(page, 'gestor@demo.local')
     await page.getByRole('link', { name: 'Lojas' }).click()
     await expect(page.getByRole('link', { name: 'Peixaria JB de Bangu' })).toBeVisible()
     await expect(page.getByRole('link', { name: STORE })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Nova loja' })).toHaveCount(0)
+    // escala de outra loja: sem permissão, sem exportação
+    await page.goto(approvedScheduleUrl)
+    await expect(page.getByText(/não tem permissão para acessá-lo/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Exportar' })).toHaveCount(0)
   })
 
   test('cadastro exige dias para folga fixa; gestor vê jornada e escala do funcionário', async ({ page }) => {
     await login(page, 'gestor@demo.local')
     await page.getByRole('link', { name: 'Funcionários' }).click()
-    await page.getByRole('button', { name: 'Escala' }).first().click()
+    await page.getByRole('button', { name: /Ações de Funcionário Demo 01/ }).click()
+    await page.getByRole('menuitem', { name: 'Ver jornada e escala' }).click()
     await expect(page.getByText('Jornada contratual:')).toBeVisible()
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Novo funcionário' }).click()
@@ -213,6 +275,26 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await page.getByLabel('Tipo de folga').selectOption('fixa')
     await page.getByRole('button', { name: 'Salvar funcionário' }).click()
     await expect(page.getByText('Folga fixa: marque ao menos um dia de folga fixa.')).toBeVisible()
+  })
+
+  test('lista de funcionários: filtros, ordenação e menu de ações por teclado', async ({ page }) => {
+    await login(page, 'admin@demo.local')
+    await page.getByRole('link', { name: 'Funcionários' }).click()
+    await page.getByLabel('Pesquisar por nome').fill('Demo 05')
+    await expect(page.getByRole('button', { name: 'Funcionário Demo 05', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Funcionário Demo 06', exact: true })).toHaveCount(0)
+    await page.getByLabel('Pesquisar por nome').fill('')
+    await page.getByLabel('Filtrar por loja').selectOption({ label: 'Peixaria Águas Claras' })
+    await expect(page.getByRole('button', { name: /Ações de Funcionário Demo 09/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Ações de Funcionário Demo 01$/ })).toHaveCount(0)
+    // menu: abre com Enter, navega com setas, fecha com Esc
+    const menu = page.getByRole('button', { name: /Ações de Funcionário Demo 09/ })
+    await menu.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toBeHidden()
   })
 
   test('simulador calcula o exemplo do enunciado', async ({ page }) => {
@@ -224,6 +306,16 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(page.getByText('42 pessoa-dias').first()).toBeVisible()
     await expect(page.getByText('9 funcionários')).toBeVisible()
     await expect(page.getByText('estimativa agregada')).toBeVisible()
+  })
+
+  test('menu lateral recolhe e lembra a preferência', async ({ page }) => {
+    await login(page, 'admin@demo.local')
+    await page.getByRole('button', { name: 'Recolher menu' }).click()
+    await expect(page.getByRole('button', { name: 'Expandir menu' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Expandir menu' })).toBeVisible()
+    await page.getByRole('button', { name: 'Expandir menu' }).click()
+    await expect(page.getByRole('button', { name: 'Recolher menu' })).toBeVisible()
   })
 })
 

@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Badge, Button, EmptyState, ErrorBox, PageHeader, Select, Spinner, tableCls } from '@/components/ui'
+import { Badge, Button, EmptyState, ErrorBox, PageHeader, Select, TableSkeleton, tableCls } from '@/components/ui'
 import { dmy } from '@/domain/scheduling/documents'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
@@ -35,7 +35,7 @@ export function SchedulesPage() {
           {Object.entries(STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </Select>
       </div>
-      {q.loading && <Spinner />}
+      {(q.loading || lookups.loading) && <TableSkeleton rows={6} cols={5} />}
       {q.error && <ErrorBox message={q.error} onRetry={() => void q.reload()} />}
       {!q.loading && !q.error && rows.length === 0 && <EmptyState title="Nenhuma escala encontrada">Use “Nova escala” para gerar a primeira.</EmptyState>}
       {rows.length > 0 && (

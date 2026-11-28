@@ -1,153 +1,301 @@
-import { AlertTriangle } from 'lucide-react'
-import { WEEKDAY_SHORT, weekdayMon0 } from '@/domain/calculations/dates'
+import { AlertTriangle, ChevronDown, ChevronRight, Flag } from 'lucide-react'
+import { memo, useMemo } from 'react'
+import { WEEKDAY_LABELS, WEEKDAY_SHORT, weekdayMon0 } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
-import { formatDuration } from '@/domain/calculations/time'
-import { cellLabel } from '@/domain/scheduling/documents'
-import type { Deficit, Entry, Violation } from '@/domain/scheduling/types'
-import type { CoverageCell } from '@/domain/validation/validateSchedule'
+import { formatDuration, formatHHMM } from '@/domain/calculations/time'
+import type { Entry, Violation } from '@/domain/scheduling/types'
 
 export interface GridEmployee {
   id: string
   name: string
+  role: string
   department: string
 }
 
+export type Density = 'compact' | 'detailed'
+
 const KIND_STYLE: Record<Entry['kind'], string> = {
-  trabalho: 'bg-green-100 text-green-900',
-  folga: 'bg-slate-200 text-slate-700',
-  ferias: 'bg-blue-100 text-blue-900',
-  afastamento: 'bg-purple-100 text-purple-900',
-  indisponivel: 'bg-amber-100 text-amber-900',
+  trabalho: 'bg-success-soft text-fg',
+  folga: 'bg-surface-2 text-muted-strong',
+  ferias: 'bg-info-soft text-info-fg',
+  afastamento: 'bg-leave-soft text-leave-fg',
+  indisponivel: 'bg-warn-soft text-warn-fg',
 }
 
-const net = (e: Entry) => (e.kind === 'trabalho' && e.start !== undefined && e.end !== undefined ? e.end - e.start - (e.breakMinutes ?? 0) : 0)
+const net = (e: Entry | undefined) =>
+  e?.kind === 'trabalho' && e.start !== undefined && e.end !== undefined ? e.end - e.start - (e.breakMinutes ?? 0) : 0
 
-export function ScheduleGrid({
-  employees,
-  entries,
-  days,
-  periodStart,
-  periodEnd,
-  conflicts,
-  coverage,
-  deficits,
-  onCell,
-  selected,
-}: {
+const dm = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
+
+/** Texto principal e secundário da célula (a cor nunca é o único sinal). */
+export function cellText(e: Entry | undefined, density: Density, shiftName?: string): { main: string; sub?: string } {
+  if (!e) return { main: '—' }
+  switch (e.kind) {
+    case 'trabalho': {
+      const main = e.start !== undefined && e.end !== undefined ? `${formatHHMM(e.start)}–${formatHHMM(e.end)}` : 'Trabalho'
+      const sub = density === 'detailed' ? [shiftName, e.breakMinutes ? `int. ${formatDuration(e.breakMinutes)}` : ''].filter(Boolean).join(' · ') : undefined
+      return { main, sub }
+    }
+    case 'folga':
+      return { main: 'Folga' }
+    case 'ferias':
+      return { main: 'Férias' }
+    case 'afastamento':
+      return { main: density === 'detailed' ? 'Afastamento' : 'Afast.' }
+    case 'indisponivel':
+      return { main: density === 'detailed' ? 'Indisponível' : 'Indisp.' }
+  }
+}
+
+/** Nome acessível da célula: começa EXATAMENTE pelo que está na tela (WCAG 2.5.3) e completa com o contexto. */
+function describe(name: string, d: DateStr, e: Entry | undefined, conflicts: Violation[], density: Density, shiftName?: string) {
+  const who = `${name}, ${WEEKDAY_SHORT[weekdayMon0(d)]} ${dm(d)}`
+  if (!e) return `${who}: sem entrada`
+  const t = cellText(e, density, shiftName)
+  const shown = t.sub ? `${t.main} ${t.sub}` : t.main
+  const extra =
+    e.kind === 'trabalho'
+      ? `. Jornada ${formatDuration(net(e))}${density === 'compact' ? `${e.breakMinutes ? `, intervalo ${formatDuration(e.breakMinutes)}` : ''}${shiftName ? `, turno ${shiftName}` : ''}` : ''}`
+      : ''
+  return `${who}: ${shown}${extra}${conflicts.length ? `. Conflito: ${conflicts.map((c) => c.message).join(' ')}` : ''}${e.note ? `. Obs.: ${e.note}` : ''}`
+}
+
+interface CellProps {
+  employee: GridEmployee
+  date: DateStr
+  entry: Entry | undefined
+  conflicts: Violation[]
+  density: Density
+  shiftName?: string
+  selected: boolean
+  dirty: boolean
+  onSelect?: (employeeId: string, date: DateStr) => void
+}
+
+const Cell = memo(function Cell({ employee, date, entry, conflicts, density, shiftName, selected, dirty, onSelect }: CellProps) {
+  const t = cellText(entry, density, shiftName)
+  const hasConflict = conflicts.length > 0
+  const tip = describe(employee.name, date, entry, conflicts, density, shiftName)
+  const cls = `relative flex w-full flex-col items-center justify-center rounded-control px-1.5 text-center leading-tight ${
+    density === 'detailed' ? 'min-h-[52px] py-1.5 text-caption' : 'min-h-[34px] py-1 text-caption'
+  } ${hasConflict ? 'bg-danger-soft text-danger-fg ring-2 ring-inset ring-danger' : entry ? KIND_STYLE[entry.kind] : 'text-muted'} ${selected ? 'outline outline-2 outline-offset-1 outline-info' : ''}`
+  const inner = (
+    <>
+      <span className={`flex items-center gap-1 whitespace-nowrap ${entry?.kind !== 'trabalho' && entry ? 'font-semibold' : 'font-medium'}`}>
+        {hasConflict && <AlertTriangle className="size-3 shrink-0" aria-hidden />}
+        <span className="num">{t.main}</span>
+      </span>{' '}
+      {t.sub && <span className="max-w-full truncate text-[11px] opacity-80">{t.sub}</span>}
+      {dirty && <span aria-hidden title="Alterado, ainda não salvo" className="absolute right-1 top-1 size-1.5 rounded-full bg-ink" />}
+    </>
+  )
+  return onSelect ? (
+    <button type="button" className={`${cls} hover:brightness-95`} onClick={() => onSelect(employee.id, date)} aria-label={tip} title={tip}>
+      {inner}
+    </button>
+  ) : (
+    <div className={cls} title={tip} aria-label={tip} role="img">
+      {inner}
+    </div>
+  )
+})
+
+export interface GridProps {
   employees: GridEmployee[]
   entries: Entry[]
   days: DateStr[]
   periodStart: DateStr
   periodEnd: DateStr
   conflicts: Violation[]
-  coverage: CoverageCell[]
-  deficits: Deficit[]
+  holidays: Map<DateStr, string>
+  today: DateStr
+  density: Density
+  /** déficit total por data (alerta operacional no cabeçalho do dia) */
+  deficitByDate: Map<DateStr, number>
+  collapsed: Set<string>
+  onToggleDept: (dept: string) => void
+  shiftNames: Map<string, string>
   onCell?: (employeeId: string, date: DateStr) => void
   selected?: { employeeId: string; date: DateStr } | null
-}) {
-  const entryMap = new Map(entries.map((e) => [`${e.employeeId}|${e.date}`, e]))
-  const conflictAt = (id: string, d: DateStr) => conflicts.filter((c) => c.employeeId === id && c.date === d)
-  // conflitos semanais (data = segunda) marcam a coluna do funcionário na semana
-  const weekConflicts = (id: string) => conflicts.filter((c) => c.employeeId === id && !!c.date && weekdayMon0(c.date) === 0 && days.includes(c.date) && ['DIAS_SEMANA', 'HORAS_SEMANA', 'FOLGAS_NAO_CONSECUTIVAS', 'SEM_REGRA'].includes(c.code))
+  dirtyKeys?: Set<string>
+  /** abre os detalhes de cobertura do dia */
+  onDayClick?: (date: DateStr) => void
+}
+
+export function ScheduleGrid(p: GridProps) {
+  const entryMap = useMemo(() => new Map(p.entries.map((e) => [`${e.employeeId}|${e.date}`, e])), [p.entries])
+  const conflictMap = useMemo(() => {
+    const m = new Map<string, Violation[]>()
+    for (const c of p.conflicts) {
+      if (!c.employeeId || !c.date) continue
+      const k = `${c.employeeId}|${c.date}`
+      m.set(k, [...(m.get(k) ?? []), c])
+    }
+    return m
+  }, [p.conflicts])
+  const weeklyConflict = useMemo(() => {
+    const s = new Set<string>()
+    for (const c of p.conflicts) if (c.employeeId && ['DIAS_SEMANA', 'HORAS_SEMANA', 'FOLGAS_NAO_CONSECUTIVAS', 'SEM_REGRA'].includes(c.code)) s.add(c.employeeId)
+    return s
+  }, [p.conflicts])
+
+  const depts = useMemo(() => {
+    const m = new Map<string, GridEmployee[]>()
+    for (const e of p.employees) m.set(e.department, [...(m.get(e.department) ?? []), e])
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+  }, [p.employees])
+
+  const colMin = p.density === 'detailed' ? 'min-w-[116px]' : 'min-w-[98px]'
+  const totalCols = p.days.length + 4
+
+  if (p.employees.length === 0) {
+    return <div className="rounded-card border border-dashed border-line-strong bg-white p-8 text-center text-body text-muted-strong">Nenhum funcionário corresponde aos filtros.</div>
+  }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-      <table className="w-full min-w-max border-collapse text-xs" aria-label="Escala de trabalho">
+    <div className="relative max-h-[68vh] overflow-auto rounded-card border border-line bg-white" tabIndex={0} aria-label="Área da escala, role para ver mais dias e funcionários">
+      <table className="w-full border-separate border-spacing-0 text-body" aria-label="Escala de trabalho">
         <thead>
           <tr>
-            <th className="sticky left-0 z-10 border-b border-r border-slate-200 bg-slate-50 px-2 py-2 text-left">Funcionário</th>
-            {days.map((d) => (
-              <th key={d} className={`border-b border-slate-200 px-2 py-2 text-center ${d < periodStart || d > periodEnd ? 'bg-slate-100 text-slate-400' : 'bg-slate-50'} ${weekdayMon0(d) === 6 ? 'text-danger' : ''}`}>
-                <div>{WEEKDAY_SHORT[weekdayMon0(d)]}</div>
-                <div className="font-normal">{d.slice(8, 10)}/{d.slice(5, 7)}</div>
+            <th scope="col" className="sticky left-0 top-0 z-30 min-w-[210px] border-b border-r border-line bg-surface px-3 py-2 text-left text-caption font-semibold uppercase tracking-wide text-muted-strong">
+              Funcionário
+            </th>
+            {p.days.map((d) => {
+              const wd = weekdayMon0(d)
+              const isToday = d === p.today
+              const hol = p.holidays.get(d)
+              const out = d < p.periodStart || d > p.periodEnd
+              const miss = p.deficitByDate.get(d) ?? 0
+              const bg = isToday ? 'bg-info-soft' : hol ? 'bg-brand' : wd === 6 ? 'bg-brand-soft' : wd === 5 ? 'bg-surface-2' : 'bg-surface'
+              return (
+                <th key={d} scope="col" className={`sticky top-0 z-20 border-b border-line px-1 py-1.5 text-center ${colMin} ${bg} ${out ? 'text-muted' : ''}`} title={hol ? `Feriado: ${hol}` : isToday ? 'Hoje' : undefined}>
+                  <button
+                    type="button"
+                    disabled={!p.onDayClick}
+                    onClick={() => p.onDayClick?.(d)}
+                    className="w-full rounded-control px-1 hover:bg-black/5 disabled:cursor-default"
+                    aria-label={`${WEEKDAY_SHORT[wd]} ${dm(d)}${hol ? ' Feriado' : isToday ? ' Hoje' : ''}${miss ? ` Déficit ${miss}` : ''}. ${WEEKDAY_LABELS[wd]}${hol ? `, feriado: ${hol}` : ''}${miss ? `, faltam ${miss} funcionário(s)` : ''}`}
+                  >
+                    <span className="block text-caption font-semibold uppercase">{WEEKDAY_SHORT[wd]}</span>{' '}
+                    <span className="num block text-body font-semibold">{dm(d)}</span>{' '}
+                    {hol && (
+                      <span className="flex items-center justify-center gap-1 text-[11px] font-medium text-ink">
+                        <Flag className="size-3" aria-hidden /> Feriado
+                      </span>
+                    )}
+                    {isToday && !hol && <span className="block text-[11px] font-semibold text-info-fg">Hoje</span>}
+                    {miss > 0 && (
+                      <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-warn-soft px-1.5 text-[11px] font-semibold text-warn-fg">
+                        <AlertTriangle className="size-3" aria-hidden /> Déficit {miss}
+                      </span>
+                    )}
+                  </button>
+                </th>
+              )
+            })}
+            {['Horas', 'Dias', 'Folgas'].map((t) => (
+              <th key={t} scope="col" className="sticky top-0 z-20 min-w-[64px] border-b border-l border-line bg-surface px-2 py-2 text-center text-caption font-semibold uppercase tracking-wide text-muted-strong">
+                {t}
               </th>
             ))}
-            <th className="border-b border-l border-slate-200 bg-slate-50 px-2 py-2 text-center">Horas</th>
           </tr>
         </thead>
         <tbody>
-          {employees.map((emp) => {
-            const total = days.reduce((s, d) => s + net(entryMap.get(`${emp.id}|${d}`) ?? ({ kind: 'folga' } as Entry)), 0)
-            const wk = weekConflicts(emp.id)
+          {depts.map(([dept, list]) => {
+            const isCollapsed = p.collapsed.has(dept)
             return (
-              <tr key={emp.id}>
-                <th scope="row" className="sticky left-0 z-10 whitespace-nowrap border-b border-r border-slate-200 bg-white px-2 py-1 text-left font-medium">
-                  {emp.name}
-                  <span className="block text-[10px] font-normal text-muted">{emp.department}</span>
-                </th>
-                {days.map((d) => {
-                  const e = entryMap.get(`${emp.id}|${d}`)
-                  const cs = conflictAt(emp.id, d)
-                  const isSel = selected?.employeeId === emp.id && selected.date === d
-                  const label = cellLabel(e)
-                  const cls = `${e ? KIND_STYLE[e.kind] : 'bg-white'} ${cs.length ? 'outline outline-2 -outline-offset-2 outline-danger' : ''} ${isSel ? 'ring-2 ring-ink' : ''} ${d < periodStart || d > periodEnd ? 'opacity-60' : ''}`
-                  return (
-                    <td key={d} className={`border-b border-slate-100 p-0 text-center ${cls}`}>
-                      {onCell ? (
-                        <button
-                          type="button"
-                          onClick={() => onCell(emp.id, d)}
-                          className="flex min-h-9 w-full items-center justify-center gap-1 whitespace-nowrap px-1.5 py-1 hover:brightness-95"
-                          aria-label={`${emp.name}, ${d.slice(8, 10)}/${d.slice(5, 7)}: ${label}${cs.length ? ` — conflito: ${cs.map((c) => c.message).join(' ')}` : ''}`}
-                          title={cs.map((c) => c.message).join('\n') || undefined}
-                        >
-                          {cs.length > 0 && <AlertTriangle className="size-3 text-danger" aria-hidden />}
-                          {label}
-                        </button>
-                      ) : (
-                        <span className="flex min-h-9 items-center justify-center gap-1 whitespace-nowrap px-1.5">
-                          {cs.length > 0 && <AlertTriangle className="size-3 text-danger" aria-hidden />}
-                          {label}
-                        </span>
-                      )}
-                    </td>
-                  )
-                })}
-                <td className={`border-b border-l border-slate-200 px-2 text-center font-semibold ${wk.length ? 'text-danger' : ''}`} title={wk.map((c) => c.message).join('\n') || undefined}>
-                  {wk.length > 0 && <AlertTriangle className="mr-1 inline size-3" aria-label="Conflito semanal" />}
-                  {formatDuration(total)}
-                </td>
-              </tr>
+              <FragmentRows key={dept}>
+                <tr>
+                  <th scope="rowgroup" colSpan={1} className="sticky left-0 z-10 border-b border-r border-line bg-surface-2 px-2 py-1 text-left">
+                    <button
+                      type="button"
+                      onClick={() => p.onToggleDept(dept)}
+                      aria-expanded={!isCollapsed}
+                      className="flex w-full items-center gap-1 rounded-control px-1 py-0.5 text-left text-body font-semibold hover:bg-black/5"
+                    >
+                      {isCollapsed ? <ChevronRight className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
+                      {dept}
+                      <span className="text-caption font-normal text-muted-strong">({list.length})</span>
+                    </button>
+                  </th>
+                  <td colSpan={totalCols - 1} className="border-b border-line bg-surface-2" />
+                </tr>
+                {!isCollapsed &&
+                  list.map((emp) => {
+                    const minutes = p.days.reduce((s, d) => s + net(entryMap.get(`${emp.id}|${d}`)), 0)
+                    const worked = p.days.filter((d) => entryMap.get(`${emp.id}|${d}`)?.kind === 'trabalho').length
+                    const off = p.days.filter((d) => entryMap.get(`${emp.id}|${d}`)?.kind === 'folga').length
+                    return (
+                      <tr key={emp.id} className="group">
+                        <th scope="row" className="sticky left-0 z-10 border-b border-r border-line bg-white px-3 py-1.5 text-left group-hover:bg-surface">
+                          <span className="block max-w-[200px] truncate font-medium" title={emp.name}>{emp.name}</span>
+                          <span className="block max-w-[200px] truncate text-caption font-normal text-muted-strong" title={emp.role}>{emp.role}</span>
+                        </th>
+                        {p.days.map((d) => {
+                          const e = entryMap.get(`${emp.id}|${d}`)
+                          const wd = weekdayMon0(d)
+                          const out = d < p.periodStart || d > p.periodEnd
+                          const tint = d === p.today ? 'bg-info-soft/40' : wd === 6 ? 'bg-brand-soft/40' : wd === 5 ? 'bg-surface/80' : ''
+                          return (
+                            <td key={d} className={`border-b border-line p-[3px] ${tint} ${out ? 'opacity-60' : ''}`}>
+                              <Cell
+                                employee={emp}
+                                date={d}
+                                entry={e}
+                                conflicts={conflictMap.get(`${emp.id}|${d}`) ?? []}
+                                density={p.density}
+                                shiftName={e?.shiftId ? p.shiftNames.get(e.shiftId) : undefined}
+                                selected={p.selected?.employeeId === emp.id && p.selected.date === d}
+                                dirty={p.dirtyKeys?.has(`${emp.id}|${d}`) ?? false}
+                                onSelect={p.onCell}
+                              />
+                            </td>
+                          )
+                        })}
+                        <td className={`num border-b border-l border-line px-2 text-center font-semibold ${weeklyConflict.has(emp.id) ? 'text-danger-fg' : ''}`} title={weeklyConflict.has(emp.id) ? 'Há conflito de jornada nesta semana' : undefined}>
+                          {weeklyConflict.has(emp.id) && <AlertTriangle className="mr-1 inline size-3" aria-label="Conflito semanal" />}
+                          {formatDuration(minutes)}
+                        </td>
+                        <td className="num border-b border-l border-line px-2 text-center">{worked}</td>
+                        <td className="num border-b border-l border-line px-2 text-center">{off}</td>
+                      </tr>
+                    )
+                  })}
+              </FragmentRows>
             )
           })}
-          <tr className="bg-slate-50 font-medium">
-            <th scope="row" className="sticky left-0 z-10 border-r border-slate-200 bg-slate-50 px-2 py-1 text-left">Cobertura (alocados/necessários)</th>
-            {days.map((d) => {
-              const required = coverage.filter((c) => c.date === d).reduce((s, c) => s + c.required, 0)
-              const assigned = coverage.filter((c) => c.date === d).reduce((s, c) => s + c.assigned, 0)
-              const miss = deficits.filter((x) => x.date === d).reduce((s, x) => s + x.missing, 0)
-              return (
-                <td key={d} className={`px-1 py-1 text-center ${miss > 0 ? 'bg-amber-100 text-amber-900' : ''}`} title={miss > 0 ? `Faltam ${miss} funcionário(s)` : undefined}>
-                  {required === 0 ? '—' : `${assigned}/${required}`}
-                  {miss > 0 && <span className="block text-[10px]">Déficit {miss}</span>}
-                </td>
-              )
-            })}
-            <td className="border-l border-slate-200" />
-          </tr>
         </tbody>
       </table>
     </div>
   )
 }
 
+/** Agrupa linhas sem criar elemento extra no DOM. */
+function FragmentRows({ children }: { children: React.ReactNode }) {
+  return <>{children}</>
+}
+
 export function Legend() {
   const items: [string, string][] = [
-    ['bg-green-100', 'Trabalho (horário)'],
-    ['bg-slate-200', 'Folga'],
-    ['bg-blue-100', 'Férias'],
-    ['bg-purple-100', 'Afastamento'],
-    ['bg-amber-100', 'Indisponível / alerta operacional (Déficit)'],
+    ['bg-success-soft', 'Trabalho (horário)'],
+    ['bg-surface-2', 'Folga'],
+    ['bg-info-soft', 'Férias'],
+    ['bg-leave-soft', 'Afastamento'],
+    ['bg-warn-soft', 'Indisponível / déficit de cobertura'],
   ]
   return (
-    <ul className="flex flex-wrap gap-3 text-xs" aria-label="Legenda">
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-strong" aria-label="Legenda">
       {items.map(([c, l]) => (
-        <li key={l} className="flex items-center gap-1">
-          <span className={`inline-block size-3 rounded border border-slate-300 ${c}`} /> {l}
+        <li key={l} className="flex items-center gap-1.5">
+          <span aria-hidden className={`inline-block size-3 rounded border border-line-strong ${c}`} /> {l}
         </li>
       ))}
-      <li className="flex items-center gap-1">
-        <span className="inline-flex size-3 items-center justify-center rounded border-2 border-danger" /> <AlertTriangle className="size-3 text-danger" aria-hidden /> Conflito
+      <li className="flex items-center gap-1.5">
+        <span aria-hidden className="inline-block size-3 rounded border-2 border-danger bg-danger-soft" /> Conflito
+        <AlertTriangle className="size-3 text-danger-fg" aria-hidden />
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span aria-hidden className="inline-block size-3 rounded border border-line-strong bg-brand-soft" /> Domingo
       </li>
     </ul>
   )

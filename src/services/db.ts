@@ -152,6 +152,15 @@ export const saveRule = async (id: string | null, v: Insert<'work_rules'>) =>
     ? unwrap(await supabase.from('work_rules').update(v).eq('id', id).select())
     : unwrap(await supabase.from('work_rules').insert(v).select())
 
+// ---------- feriados ----------
+export type HolidayRow = Row<'holidays'>
+export const listHolidays = async () =>
+  unwrap(await supabase.from('holidays').select('*').order('holiday_date'))
+export const addHoliday = async (v: { holiday_date: string; name: string; store_id: string | null }) =>
+  unwrap(await supabase.from('holidays').insert(v).select())
+export const removeHoliday = async (id: string) =>
+  unwrap(await supabase.from('holidays').delete().eq('id', id).select())
+
 // ---------- usuários ----------
 export const listProfiles = async () => unwrap(await supabase.from('profiles').select('*').order('full_name'))
 export const listAccess = async () => unwrap(await supabase.from('user_store_access').select('*'))

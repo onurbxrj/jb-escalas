@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Field, Input, PageHeader, Select, Spinner } from '@/components/ui'
+import { Card, Field, Input, PageHeader, Select, CardsSkeleton } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { formatDuration } from '@/domain/calculations/time'
 import { simulate5x2 } from '@/domain/calculations/simulator'
@@ -8,7 +8,7 @@ import { listCoverage, listEmployees } from '@/services/db'
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="rounded-md border border-slate-200 bg-white p-3">
+    <div className="rounded-md border border-line bg-white p-3">
       <p className="text-xs text-muted">{label}</p>
       <p className={`text-xl font-bold ${tone ?? ""}`}>{value}</p>
     </div>
@@ -79,17 +79,17 @@ export function SimulatorPage() {
         </fieldset>
       </Card>
 
-      {loading || lookups.loading ? <Spinner /> : (
+      {loading || lookups.loading ? <CardsSkeleton count={6} /> : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-live="polite">
           <Stat label="Capacidade disponível" value={`${r.capacityPersonDays} pessoa-dias`} />
           <Stat label="Necessidade operacional" value={`${r.demandPersonDays} pessoa-dias`} />
-          <Stat label={r.balancePersonDays < 0 ? 'Déficit' : 'Sobra'} value={`${Math.abs(r.balancePersonDays)} pessoa-dias`} tone={r.balancePersonDays < 0 ? 'text-danger' : 'text-ok'} />
+          <Stat label={r.balancePersonDays < 0 ? 'Déficit' : 'Sobra'} value={`${Math.abs(r.balancePersonDays)} pessoa-dias`} tone={r.balancePersonDays < 0 ? 'text-danger-fg' : 'text-success-fg'} />
           <Stat label="Equipe mínima teórica" value={`${r.theoreticalMinTeam} funcionários`} />
-          <Stat label="Contratação adicional estimada" value={`${r.additionalHires}`} tone={r.additionalHires > 0 ? 'text-danger' : 'text-ok'} />
+          <Stat label="Contratação adicional estimada" value={`${r.additionalHires}`} tone={r.additionalHires > 0 ? 'text-danger-fg' : 'text-success-fg'} />
           <Stat label="Capacidade semanal em horas" value={formatDuration(r.capacityMinutes)} />
         </div>
       )}
-      <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+      <p className="rounded-md bg-warn-soft p-3 text-sm text-warn-fg">
         Este cálculo é uma <strong>estimativa agregada</strong>. Ele não garante cobertura real por turno, função, horário ou intervalo.
         A viabilidade definitiva é avaliada pelo gerador de escalas.
       </p>
