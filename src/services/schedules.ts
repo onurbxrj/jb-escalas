@@ -166,8 +166,11 @@ export async function saveGeneratedDraft(
       .single(),
   )
   const rows = result.entries.map((e) => entryToRow(schedule.id, e, empById.get(e.employeeId), 'Funcionário'))
-  for (let i = 0; i < rows.length; i += 500) {
-    unwrap(await supabase.from('schedule_entries').insert(rows.slice(i, i + 500)).select('id'))
+  try {
+    unwrap(await supabase.rpc('replace_schedule_entries', { p_schedule: schedule.id, p_entries: rows }))
+  } catch (e) {
+    await supabase.from('schedules').delete().eq('id', schedule.id) // não deixa rascunho vazio para trás
+    throw e
   }
   await persistValidation(schedule.id, { conflicts: result.conflicts, deficits: result.deficits, warnings: result.warnings })
   return schedule.id
@@ -244,7 +247,6 @@ export async function saveEditedDraft(
   validation: ValidationSnapshot,
 ) {
   const empRows = ctx.employees
-  unwrap(await supabase.from('schedule_entries').delete().eq('schedule_id', scheduleId).select('id'))
   const rows = entries.map((e) => {
     const emp = empRows.find((x) => x.id === e.employeeId)
     return {
@@ -253,9 +255,8 @@ export async function saveEditedDraft(
       job_role_id: emp?.jobRoleId ?? null,
     }
   })
-  for (let i = 0; i < rows.length; i += 500) {
-    unwrap(await supabase.from('schedule_entries').insert(rows.slice(i, i + 500)).select('id'))
-  }
+  // troca atômica: se algo falhar, as entradas anteriores permanecem
+  unwrap(await supabase.rpc('replace_schedule_entries', { p_schedule: scheduleId, p_entries: rows }))
   await persistValidation(scheduleId, validation)
 }
 

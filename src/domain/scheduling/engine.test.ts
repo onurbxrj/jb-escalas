@@ -185,17 +185,37 @@ describe('generateSchedule', () => {
     expect(r.status).toBe('viavel')
   })
 
-  it('TEST-029: limite de busca esgotado nunca afirma inviabilidade', () => {
-    // 9 pessoas, 6 por dia em 3 turnos: viável em tese (45 >= 42); sem busca local pode sobrar déficit.
+  it('TEST-029: limite de busca esgotado nunca afirma inviabilidade; com busca suficiente a mesma entrada resolve', () => {
+    // 9 pessoas, 5 por dia (45 >= 35): existe solução, mas só a busca local a encontra
     const input = base({
       employees: makeTeam(9),
-      coverages: [...everyDay('abertura', 2), ...everyDay('intermediario', 2), ...everyDay('fechamento', 2)],
-      maxIterations: 0,
+      coverages: [...everyDay('abertura', 2), ...everyDay('intermediario', 2), ...everyDay('fechamento', 1)],
+      periodStart: '2026-03-02',
+      periodEnd: '2026-03-29',
     })
-    const r = generateSchedule(input)
-    expect(r.status).not.toBe('inviavel_comprovado')
-    expect(['viavel', 'nao_encontrada_no_limite']).toContain(r.status)
-    expect(r.iterations).toBe(0)
+    const limited = generateSchedule({ ...input, maxIterations: 0 })
+    expect(limited.status).toBe('nao_encontrada_no_limite')
+    expect(limited.iterations).toBe(0)
+    expect(limited.deficits.length).toBeGreaterThan(0)
+    expect(limited.conflicts).toEqual([]) // nunca viola regra obrigatória, só deixa de cobrir
+    expect(limited.diagnostics.join(' ')).toMatch(/não prova que a solução não exista/)
+
+    const full = generateSchedule(input)
+    expect(full.status).toBe('viavel')
+    expect(full.deficits).toEqual([])
+  })
+
+  it('rodízio de domingos com margem pequena: 10 pessoas, 6 por dia, 4 semanas', () => {
+    const r = generateSchedule(
+      base({
+        employees: makeTeam(10),
+        coverages: [...everyDay('abertura', 2), ...everyDay('intermediario', 2), ...everyDay('fechamento', 2)],
+        periodStart: '2026-03-02',
+        periodEnd: '2026-03-29',
+      }),
+    )
+    expect(r.conflicts).toEqual([])
+    expect(r.status).toBe('viavel')
   })
 
   it('não gera hora extra: nenhum funcionário excede a jornada', () => {
@@ -211,5 +231,31 @@ describe('generateSchedule', () => {
     expect(r.conflicts).toEqual([])
     void SHIFT_MID
     void SHIFT_CLOSE
+  })
+})
+
+describe('robustez do motor (auditoria)', () => {
+  it('regra que perde a vigência no meio do período não derruba o motor: configuração inválida com mensagem', () => {
+    const r = generateSchedule(
+      base({
+        employees: makeTeam(5),
+        coverages: everyDay('abertura', 2),
+        rules: [makeRule({ validTo: '2026-03-08' })],
+        periodStart: '2026-03-02',
+        periodEnd: '2026-03-15',
+      }),
+    )
+    expect(r.status).toBe('config_invalida')
+    expect(r.diagnostics.join(' ')).toMatch(/regra trabalhista vigente/)
+  })
+
+  it('cobertura que cita turno inativo/inexistente é explicada', () => {
+    const r = generateSchedule(
+      base({
+        employees: makeTeam(5),
+        coverages: [{ weekday: 0, departmentId: 'peixaria', jobRoleId: null, shiftId: 'sumiu', minCount: 1 }],
+      }),
+    )
+    expect(r.diagnostics.join(' ')).toMatch(/inativo ou inexistente/)
   })
 })

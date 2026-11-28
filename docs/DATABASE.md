@@ -7,3 +7,6 @@ Ver `supabase/migrations/`. Tabelas: profiles, user_store_access, stores, store_
 - Triggers de integridade loja↔setor/turno/funcionário e imutabilidade de escalas aprovadas.
 - RPCs: `approve_schedule`, `create_revision`.
 - Seed (`supabase/seed.sql`) só para desenvolvimento.
+
+## Migrations
+1. schema; 2. RLS; 3. RPCs (approve_schedule, create_revision, transfer_employee); 4. dados de referencia (regra demonstrativa NAO validada); 5. hardening (aprovacao confere snapshot x cadastro e refaz verificacoes no servidor; gravacoes atomicas replace_schedule_entries/replace_coverage/set_user_store_access; loja e periodo imutaveis).

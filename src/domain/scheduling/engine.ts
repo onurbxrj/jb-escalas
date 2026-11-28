@@ -25,10 +25,11 @@ import type {
   WorkRule,
 } from './types'
 
-const DEFAULT_MAX_ITERATIONS = 300
+const DEFAULT_MAX_ITERATIONS = 1_500
 
 const SCORE_DEFICIT = 10_000
 const SCORE_SUNDAY = 300
+const SCORE_SUNDAY_CONSECUTIVE = 2_500
 const SCORE_PREFERENCE = 30
 const SCORE_IDLE_DAY = 5
 
@@ -85,12 +86,18 @@ function checkConfig(input: GenerationInput, ctx: ScheduleContext, rangeStart: D
   if (ctx.employees.length === 0) errors.push('Não há funcionários ativos nesta loja para gerar a escala.')
   const shiftIds = new Set(ctx.shifts.map((s) => s.id))
   for (const c of ctx.coverages) {
-    if (!shiftIds.has(c.shiftId)) errors.push('Há cobertura mínima configurada para um turno que não existe nesta loja.')
+    if (!shiftIds.has(c.shiftId)) errors.push('Há cobertura mínima configurada para um turno inativo ou inexistente nesta loja. Reative o turno ou ajuste a cobertura.')
   }
+  const rangeEnd = expandToFullWeeks(input.periodStart, input.periodEnd).end
   for (const emp of ctx.employees) {
+    // a regra precisa existir em TODAS as semanas do intervalo (a vigência pode terminar no meio)
+    let missingWeek: DateStr | null = null
+    for (let ws = rangeStart; ws <= rangeEnd && !missingWeek; ws = addDays(ws, 7)) {
+      if (!selectRule(ctx.rules, ws, emp.ruleId)) missingWeek = ws
+    }
     const rule = selectRule(ctx.rules, rangeStart, emp.ruleId)
-    if (!rule) {
-      errors.push(`Não há regra trabalhista vigente em ${fmt(rangeStart)} para ${emp.name}.`)
+    if (missingWeek || !rule) {
+      errors.push(`Não há regra trabalhista vigente na semana de ${fmt(missingWeek ?? rangeStart)} para ${emp.name}.`)
       continue
     }
     const shifts = usableShifts(emp, ctx.shifts, rule)
@@ -221,6 +228,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       }
     }
 
+    const workedPrevSunday = new Set(
+      allWork.filter((e) => e.kind === 'trabalho' && e.date === addDays(ws, -1)).map((e) => e.employeeId),
+    )
+
     const lastEntryBefore = (empId: string): Entry | undefined =>
       allWork.find((e) => e.employeeId === empId && e.date === addDays(ws, -1))
 
@@ -288,7 +299,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const { deficits } = computeCoverage(weekCtx, [...others, ...entries], weekRange)
       const missing = deficits.reduce((s, d) => s + d.missing, 0)
       let s = -missing * SCORE_DEFICIT
-      if (pattern.includes(6)) s -= SCORE_SUNDAY * (sundaysWorked.get(emp.id) ?? 0)
+      if (pattern.includes(6)) {
+        s -= SCORE_SUNDAY * (sundaysWorked.get(emp.id) ?? 0)
+        if (workedPrevSunday.has(emp.id)) s -= SCORE_SUNDAY_CONSECUTIVE
+      }
       for (const p of emp.preferredDaysOff) if (pattern.includes(p)) s -= SCORE_PREFERENCE
       for (const i of pattern) {
         const wd = i
@@ -330,6 +344,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     const order = [...employees].sort(
       (a, b) =>
         patternsFor(a).length - patternsFor(b).length ||
+        Number(workedPrevSunday.has(b.id)) - Number(workedPrevSunday.has(a.id)) ||
         (sundaysWorked.get(b.id) ?? 0) - (sundaysWorked.get(a.id) ?? 0) ||
         byNameId(a, b),
     )
@@ -366,6 +381,54 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
         }
       }
       if (limitHit) break
+    }
+
+    // Fase 2 (só se ainda há déficit): movimentos em pares. Remove dois funcionários, refaz um e depois o outro
+    // (nas duas ordens) e aceita apenas se a pontuação conjunta melhora. Continua determinístico e limitado.
+    const patternOf = (entries: Entry[]) => entries.filter((e) => e.kind === 'trabalho').map((e) => weekdayMon0(e.date))
+    const allEntries = () => [...current.values()].flatMap((v) => v.entries)
+    const missingNow = () =>
+      computeCoverage(weekCtx, allEntries(), weekRange).deficits.reduce((sum, d) => sum + d.missing, 0)
+    let pairImproved = !limitHit && missingNow() > 0
+    while (pairImproved && !limitHit) {
+      pairImproved = false
+      pairs: for (let i = 0; i < order.length; i++) {
+        for (let j = i + 1; j < order.length; j++) {
+          if (iterations >= maxIterations) {
+            limitHit = true
+            break pairs
+          }
+          iterations++
+          const a = order[i] as Employee
+          const b = order[j] as Employee
+          const ca = current.get(a.id)
+          const cb = current.get(b.id)
+          if (!ca || !cb) continue
+          const rest = [...current.entries()]
+            .filter(([k]) => k !== a.id && k !== b.id)
+            .flatMap(([, v]) => v.entries)
+          const pairScore = (x: Employee, ex: Entry[], y: Employee, ey: Entry[]) =>
+            score(x, patternOf(ex), ex, [...rest, ...ey]) + score(y, patternOf(ey), ey, [...rest, ...ex])
+          let bestSum = pairScore(a, ca.entries, b, cb.entries)
+          let bestPair: { x: Employee; ex: Entry[]; y: Employee; ey: Entry[] } | null = null
+          for (const [x, y] of [[a, b], [b, a]] as [Employee, Employee][]) {
+            const bx = best(x, rest)
+            const by = best(y, [...rest, ...bx.entries])
+            const sum = pairScore(x, bx.entries, y, by.entries)
+            if (sum > bestSum) {
+              bestSum = sum
+              bestPair = { x, ex: bx.entries, y, ey: by.entries }
+            }
+          }
+          if (bestPair) {
+            current.set(bestPair.x.id, { entries: bestPair.ex, score: 0 })
+            current.set(bestPair.y.id, { entries: bestPair.ey, score: 0 })
+            pairImproved = true
+            if (missingNow() === 0) break pairs
+          }
+        }
+      }
+      if (missingNow() === 0) break
     }
 
     for (const emp of order) generated.push(...(current.get(emp.id)?.entries ?? []))

@@ -9,6 +9,7 @@ import type { Entry } from '@/domain/scheduling/types'
 import { validateSchedule } from '@/domain/validation/validateSchedule'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
+import { todayInSaoPaulo } from '@/lib/today'
 import { friendlyError, supabase } from '@/lib/supabase'
 import {
   STATUS_LABEL,
@@ -183,7 +184,7 @@ export function ScheduleEditorPage() {
     periodStart: s.period_start,
     periodEnd: s.period_end,
     version: s.version,
-    issuedAt: new Date().toISOString().slice(0, 10),
+    issuedAt: todayInSaoPaulo(),
     approvedBy: s.status === 'aprovada' ? (store.data?.approverName ?? 'Administrador') : null,
     employees,
     entries,
@@ -223,6 +224,17 @@ export function ScheduleEditorPage() {
       setInfo('Rascunho salvo e validado.')
       await q.reload()
     })
+
+  const openCell = (employeeId: string, date: string) => {
+    const e = entries.find((x) => x.employeeId === employeeId && x.date === date)
+    if (e && e.kind !== 'trabalho' && e.kind !== 'folga') {
+      setInfo(null)
+      setError('Este dia é uma ausência registrada no cadastro (férias, afastamento ou indisponibilidade) e não pode ser editado aqui. Ajuste em Funcionários → Ausências e gere a escala novamente.')
+      return
+    }
+    setError(null)
+    setSelected({ employeeId, date })
+  }
 
   const sel = selected ? entries.find((e) => e.employeeId === selected.employeeId && e.date === selected.date) : undefined
 
@@ -269,7 +281,7 @@ export function ScheduleEditorPage() {
           conflicts={validation.conflicts}
           coverage={validation.coverage}
           deficits={validation.deficits}
-          onCell={editable ? (employeeId, date) => setSelected({ employeeId, date }) : undefined}
+          onCell={editable ? openCell : undefined}
           selected={selected}
         />
       </div>
@@ -283,7 +295,7 @@ export function ScheduleEditorPage() {
             entry={sel}
             employeeName={data.names.get(selected.employeeId) ?? ''}
             date={selected.date}
-            others={employees.filter((e) => e.id !== selected.employeeId)}
+            others={employees.filter((e) => e.id !== selected.employeeId && ['trabalho', 'folga'].includes(entries.find((x) => x.employeeId === e.id && x.date === selected.date)?.kind ?? ''))}
             shifts={data.ctx.shifts.filter((x) => lookups.shifts.find((l) => l.id === x.id)?.active !== false)}
             onApply={apply}
             onSwap={swap}

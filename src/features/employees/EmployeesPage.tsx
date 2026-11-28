@@ -19,10 +19,13 @@ import {
   Textarea,
   tableCls,
 } from '@/components/ui'
-import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
+import { WEEKDAY_LABELS, weekdayMon0 } from '@/domain/calculations/dates'
+import { cellLabel } from '@/domain/scheduling/documents'
+import type { Entry } from '@/domain/scheduling/types'
 import { formatDuration } from '@/domain/calculations/time'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
+import { todayInSaoPaulo } from '@/lib/today'
 import { friendlyError, supabase } from '@/lib/supabase'
 import {
   addUnavailability,
@@ -35,7 +38,8 @@ import {
 } from '@/services/db'
 import type { EmployeeRow, UnavailabilityRow } from '@/services/db'
 
-const schema = z.object({
+const schema = z
+  .object({
   full_name: z.string().trim().min(3, 'Informe o nome completo.'),
   store_id: z.string().min(1, 'Selecione a loja.'),
   department_id: z.string().min(1, 'Selecione o setor.'),
@@ -53,7 +57,19 @@ const schema = z.object({
   work_rule_id: z.string(),
   time_restrictions: z.string(),
   notes: z.string(),
-})
+  })
+  .superRefine((v, ctx) => {
+    // o tipo de folga precisa ter dias definidos, senão a regra não teria efeito
+    if (v.day_off_type === 'fixa' && v.fixed_days_off.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['fixed_days_off'], message: 'Folga fixa: marque ao menos um dia de folga fixa.' })
+    }
+    if (v.day_off_type === 'preferencial' && v.preferred_days_off.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['preferred_days_off'], message: 'Folga preferencial: marque ao menos um dia de preferência.' })
+    }
+    if (v.fixed_days_off.length > 2) {
+      ctx.addIssue({ code: 'custom', path: ['fixed_days_off'], message: 'No regime 5x2 há apenas 2 folgas por semana: marque no máximo 2 dias fixos.' })
+    }
+  })
 type FormValues = z.input<typeof schema>
 
 function DayChecks({ name, form, label }: { name: 'fixed_days_off' | 'preferred_days_off'; form: ReturnType<typeof useForm<FormValues>>; label: string }) {
@@ -67,6 +83,9 @@ function DayChecks({ name, form, label }: { name: 'fixed_days_off' | 'preferred_
           </label>
         ))}
       </div>
+      {form.formState.errors[name]?.message && (
+        <p role="alert" className="mt-1 text-xs text-danger">{form.formState.errors[name]?.message as string}</p>
+      )}
     </fieldset>
   )
 }
@@ -266,6 +285,7 @@ const KIND_LABEL = { ferias: 'Férias', afastamento: 'Afastamento', indisponivel
 function AbsencesDialog({ employee, onClose }: { employee: EmployeeRow; onClose: () => void }) {
   const q = useAsync(() => listUnavailability(employee.id), [employee.id])
   const [error, setError] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<UnavailabilityRow | null>(null)
   const form = useForm({
     resolver: zodResolver(
       z
@@ -326,7 +346,67 @@ function AbsencesDialog({ employee, onClose }: { employee: EmployeeRow; onClose:
                 <strong>{KIND_LABEL[a.kind as keyof typeof KIND_LABEL]}</strong> de {a.start_date} a {a.end_date}
                 {a.note ? ` — ${a.note}` : ''}
               </span>
-              <Button className="min-h-8 py-1" onClick={async () => { await removeUnavailability(a.id); void q.reload() }}>Remover</Button>
+              <Button className="min-h-8 py-1" onClick={() => setRemoving(a)}>Remover</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex justify-end"><Button onClick={onClose}>Fechar</Button></div>
+      <ConfirmDialog
+        open={removing !== null}
+        danger
+        title="Remover ausência"
+        message="A ausência deixa de valer: o funcionário poderá ser escalado nesse período em novas escalas. Escalas já aprovadas não mudam."
+        confirmLabel="Remover"
+        onCancel={() => setRemoving(null)}
+        onConfirm={async () => {
+          if (!removing) return
+          try {
+            await removeUnavailability(removing.id)
+          } catch (e) {
+            setError(friendlyError(e))
+          }
+          setRemoving(null)
+          void q.reload()
+        }}
+      />
+    </div>
+  )
+}
+
+function ScheduleDialog({ employee, onClose }: { employee: EmployeeRow; onClose: () => void }) {
+  const today = todayInSaoPaulo()
+  const q = useAsync(async () => {
+    const { data, error } = await supabase
+      .from('schedule_entries')
+      .select('date, kind, start_minutes, end_minutes, schedules!inner(status, version)')
+      .eq('employee_id', employee.id)
+      .gte('date', today)
+      .in('schedules.status', ['rascunho', 'em_revisao', 'aprovada'])
+      .order('date')
+      .limit(31)
+    if (error) throw error
+    return data
+  }, [employee.id])
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted">
+        Jornada contratual: <strong>{formatDuration(employee.weekly_minutes)}</strong> por semana, regime 5x2. Próximos dias nas escalas vigentes (aprovadas e rascunhos):
+      </p>
+      {q.loading && <Spinner />}
+      {q.error && <ErrorBox message={q.error} />}
+      {!q.loading && !q.error && (q.data ?? []).length === 0 && <p className="text-sm text-muted">Nenhuma escala com datas futuras para este funcionário.</p>}
+      {(q.data ?? []).length > 0 && (
+        <ul className="max-h-80 divide-y overflow-auto text-sm">
+          {(q.data ?? []).map((r) => (
+            <li key={r.date + r.schedules.version} className="flex items-center justify-between py-1">
+              <span>
+                {r.date.split('-').reverse().join('/')} · {WEEKDAY_LABELS[weekdayMon0(r.date)]}
+              </span>
+              <span className="flex items-center gap-2">
+                {cellLabel({ employeeId: employee.id, date: r.date, kind: r.kind as Entry['kind'], start: r.start_minutes ?? undefined, end: r.end_minutes ?? undefined })}
+                <Badge tone={r.schedules.status === 'aprovada' ? 'ok' : 'warn'}>{r.schedules.status === 'aprovada' ? 'Aprovada' : 'Rascunho'}</Badge>
+              </span>
             </li>
           ))}
         </ul>
@@ -338,7 +418,7 @@ function AbsencesDialog({ employee, onClose }: { employee: EmployeeRow; onClose:
 
 function TransferDialog({ employee, stores, onDone, onCancel }: { employee: EmployeeRow; stores: { id: string; name: string }[]; onDone: () => void; onCancel: () => void }) {
   const [to, setTo] = useState('')
-  const [on, setOn] = useState(new Date().toISOString().slice(0, 10))
+  const [on, setOn] = useState(todayInSaoPaulo())
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   return (
@@ -390,6 +470,7 @@ export function EmployeesPage() {
   const [editing, setEditing] = useState<EmployeeRow | 'new' | null>(null)
   const [absFor, setAbsFor] = useState<EmployeeRow | null>(null)
   const [transferFor, setTransferFor] = useState<EmployeeRow | null>(null)
+  const [scheduleFor, setScheduleFor] = useState<EmployeeRow | null>(null)
   const [toggle, setToggle] = useState<EmployeeRow | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -403,7 +484,7 @@ export function EmployeesPage() {
     setParams(p, { replace: true })
   }
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInSaoPaulo()
   const currentAbsence = useMemo(() => {
     const m = new Map<string, UnavailabilityRow>()
     for (const a of q.data?.absences ?? []) if (a.start_date <= today && today <= a.end_date) m.set(a.employee_id, a)
@@ -484,6 +565,7 @@ export function EmployeesPage() {
                     <td className={tableCls.td}>
                       <div className="flex flex-wrap gap-1">
                         <Button className="min-h-8 py-1" onClick={() => setEditing(e)}>Editar</Button>
+                        <Button className="min-h-8 py-1" onClick={() => setScheduleFor(e)}>Escala</Button>
                         <Button className="min-h-8 py-1" onClick={() => setAbsFor(e)}>Ausências</Button>
                         <Button className="min-h-8 py-1" onClick={() => setTransferFor(e)}>Transferir</Button>
                         <Button className="min-h-8 py-1" onClick={() => setToggle(e)}>{e.status === 'inativo' ? 'Reativar' : 'Inativar'}</Button>
@@ -509,6 +591,9 @@ export function EmployeesPage() {
       </Modal>
       <Modal open={absFor !== null} title={`Ausências — ${absFor?.full_name ?? ''}`} onClose={() => { setAbsFor(null); void q.reload() }} wide>
         {absFor && <AbsencesDialog employee={absFor} onClose={() => { setAbsFor(null); void q.reload() }} />}
+      </Modal>
+      <Modal open={scheduleFor !== null} title={`Jornada e escala — ${scheduleFor?.full_name ?? ''}`} onClose={() => setScheduleFor(null)}>
+        {scheduleFor && <ScheduleDialog employee={scheduleFor} onClose={() => setScheduleFor(null)} />}
       </Modal>
       <Modal open={transferFor !== null} title={`Transferir — ${transferFor?.full_name ?? ''}`} onClose={() => setTransferFor(null)}>
         {transferFor && (

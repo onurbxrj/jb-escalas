@@ -17,7 +17,11 @@ interface World {
 let versionSeq = 0
 const rand = () => Math.random().toString(36).slice(2, 8).toUpperCase()
 const PERIOD = { period_start: '2026-01-05', period_end: '2026-01-11' }
-const RULES_OK = { rules: [{ id: 'r', rhValidated: true }] }
+let RULES_OK: unknown
+let FORGED_RULES: unknown
+const snap = (id: string, validated: boolean) => ({
+  rules: [{ id, isDefault: true, rhValidated: validated, weeklyMaxMinutes: 2640, dailyMaxMinutes: 600, workDays: 5, maxConsecutiveDays: 6, minBreakMinutes: 60, minRestBetweenShiftsMinutes: 660, sundayOffEveryWeeks: 3 }],
+})
 const RULES_PENDING = { rules: [{ id: 'r', rhValidated: false }] }
 
 describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase local)', () => {
@@ -112,6 +116,17 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
     w = { admin, manager, storeId: store.id, shiftId: shift.id, deptId: dept.id, roleId: role.id, empIds: [] }
     w.empIds.push(await newEmployee(admin, store.id, shift.id, 'Teste A'))
     w.empIds.push(await newEmployee(admin, store.id, shift.id, 'Teste B'))
+    const mkRule = async (validated: boolean) =>
+      (must(
+        await admin
+          .from('work_rules')
+          .insert({ name: "Regra teste " + rand(), weekly_max_minutes: 2640, daily_max_minutes: 600, work_days: 5, max_consecutive_days: 6, min_break_minutes: 60, min_rest_minutes: 660, sunday_off_every_weeks: 3, valid_from: '2020-01-01', rh_validated: validated })
+          .select('id')
+          .single(),
+        'criar regra',
+      ) as { id: string }).id
+    RULES_OK = snap(await mkRule(true), true)
+    FORGED_RULES = snap(await mkRule(false), true) // snapshot diz "validada", o cadastro diz que não
   })
 
   it('TEST-001/002: loja e funcionário válidos; turno calcula jornada líquida (8h24 = 504)', async () => {
@@ -258,5 +273,93 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
     } finally {
       Object.assign(w, prev)
     }
+  })
+
+  describe('auditoria: o servidor não confia no cliente', () => {
+    it('snapshot forjado (diz validada, cadastro diz que não) é recusado', async () => {
+      const id = await draft(w.admin, { rules: FORGED_RULES })
+      expect((await w.admin.rpc('approve_schedule', { p_id: id })).error?.message).toMatch(/não conferem/)
+    })
+
+    it('contagem de violações forjada: funcionário inativo é detectado pelo servidor', async () => {
+      const { store, shift } = await newStore(w.admin)
+      const prev = { ...w }
+      w.storeId = store.id; w.shiftId = shift.id
+      w.empIds = [await newEmployee(w.admin, store.id, shift.id, 'Inativo X')]
+      try {
+        const id = await draft(w.admin) // hard_violation_count = 0 gravado pelo cliente
+        must(await w.admin.from('employees').update({ status: 'inativo' }).eq('id', w.empIds[0] as string).select('id'), 'inativar')
+        expect((await w.admin.rpc('approve_schedule', { p_id: id })).error?.message).toMatch(/verificação do servidor/)
+      } finally { Object.assign(w, prev) }
+    })
+
+    it('servidor detecta folga fixa, ausência e excesso de dias na semana', async () => {
+      const { store, shift } = await newStore(w.admin)
+      const prev = { ...w }
+      w.storeId = store.id; w.shiftId = shift.id
+      const fixedEmp = await newEmployee(w.admin, store.id, shift.id, 'Folga fixa')
+      must(await w.admin.from('employees').update({ fixed_days_off: [0] }).eq('id', fixedEmp).select('id'), 'folga fixa')
+      w.empIds = [fixedEmp] // entrada na segunda 2026-01-05 = folga fixa
+      try {
+        const a = await draft(w.admin)
+        expect((await w.admin.rpc('approve_schedule', { p_id: a })).error?.message).toMatch(/verificação do servidor/)
+
+        const absEmp = await newEmployee(w.admin, store.id, shift.id, 'Ausente')
+        must(await w.admin.from('employee_unavailability').insert({ employee_id: absEmp, kind: 'ferias', start_date: '2026-01-04', end_date: '2026-01-06' }).select('id'), 'ausência')
+        w.empIds = [absEmp]
+        const b = await draft(w.admin)
+        expect((await w.admin.rpc('approve_schedule', { p_id: b })).error?.message).toMatch(/verificação do servidor/)
+
+        const heavy = await newEmployee(w.admin, store.id, shift.id, 'Sobrecarga')
+        w.empIds = [heavy]
+        const c = await draft(w.admin)
+        const extra = ['2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-10'].map((date) => ({
+          schedule_id: c, employee_id: heavy, employee_name: 'Sobrecarga', department_id: w.deptId, job_role_id: w.roleId,
+          date, kind: 'trabalho', shift_id: w.shiftId, start_minutes: 420, end_minutes: 984, break_minutes: 60,
+        }))
+        must(await w.admin.from('schedule_entries').insert(extra), 'mais dias')
+        must(await w.admin.from('schedules').update({ validated_at: new Date().toISOString() }).eq('id', c).select('id'), 'validar')
+        expect((await w.admin.rpc('approve_schedule', { p_id: c })).error?.message).toMatch(/verificação do servidor/)
+      } finally { Object.assign(w, prev) }
+    })
+
+    it('gravação das entradas é atômica: payload inválido não apaga o que existia', async () => {
+      const id = await draft(w.admin)
+      const before = must(await w.admin.from('schedule_entries').select('id').eq('schedule_id', id), 'antes') as unknown[]
+      const bad = [
+        { employee_id: w.empIds[0], employee_name: 'A', date: '2026-01-05', kind: 'folga' },
+        { employee_id: w.empIds[1], employee_name: 'B', date: '2026-01-05', kind: 'tipo-invalido' },
+      ]
+      const r = await w.admin.rpc('replace_schedule_entries', { p_schedule: id, p_entries: bad })
+      expect(r.error).not.toBeNull()
+      const after = must(await w.admin.from('schedule_entries').select('id').eq('schedule_id', id), 'depois') as unknown[]
+      expect(after).toHaveLength(before.length)
+      const ok = await w.admin.rpc('replace_schedule_entries', { p_schedule: id, p_entries: bad.slice(0, 1) })
+      expect(ok.error).toBeNull()
+      expect((must(await w.admin.from('schedule_entries').select('id').eq('schedule_id', id), 'final') as unknown[])).toHaveLength(1)
+    })
+
+    it('cobertura: substituição atômica e bloqueada para loja sem acesso', async () => {
+      const bad = await w.admin.rpc('replace_coverage', { p_store: w.storeId, p_rows: [{ weekday: 0, department_id: w.deptId, job_role_id: null, shift_id: w.shiftId, min_count: 2 }, { weekday: 9, department_id: w.deptId, job_role_id: null, shift_id: w.shiftId, min_count: 1 }] })
+      expect(bad.error).not.toBeNull() // weekday 9 viola o check; nada deve ter sido gravado
+      expect((must(await w.admin.from('coverage_requirements').select('id').eq('store_id', w.storeId), 'cov') as unknown[])).toHaveLength(0)
+      const denied = await w.manager.rpc('replace_coverage', { p_store: w.storeId, p_rows: [] })
+      expect(denied.error?.message).toMatch(/permissão/)
+    })
+
+    it('gestor não promove a si mesmo, não troca a loja da escala e não chama funções internas', async () => {
+      const me = { user: { id: (await w.manager.auth.getUser()).data.user?.id ?? '' } }
+      const up = await w.manager.from('profiles').update({ role: 'admin' }).eq('id', me.user.id).select()
+      expect(up.data ?? []).toEqual([])
+      const prof = must(await w.admin.from('profiles').select('role').eq('id', me.user.id).single(), 'perfil') as { role: string }
+      expect(prof.role).toBe('manager')
+      const acc = await w.manager.rpc('set_user_store_access', { p_user: me.user.id, p_stores: [w.storeId] })
+      expect(acc.error?.message).toMatch(/administradores/)
+      expect((await w.manager.rpc('handle_new_user')).error).not.toBeNull()
+      const id = await draft(w.admin)
+      const other = await newStore(w.admin)
+      const move = await w.admin.from('schedules').update({ store_id: other.store.id }).eq('id', id).select()
+      expect(move.error?.message).toMatch(/não podem ser alterados/)
+    })
   })
 })

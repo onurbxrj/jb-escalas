@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { useAuth } from '@/app/auth'
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, tableCls } from '@/components/ui'
 import { useAsync } from '@/hooks/useAsync'
+import { todayInSaoPaulo } from '@/lib/today'
 import { friendlyError } from '@/lib/supabase'
 import {
   listAccess,
@@ -54,7 +55,7 @@ function RuleForm({ rule, onDone, onCancel }: { rule: WorkRuleRow | null; onDone
       min_rest_hours: (rule?.min_rest_minutes ?? 660) / 60,
       sunday_off_every_weeks: rule?.sunday_off_every_weeks ?? 3,
       require_consecutive_days_off: rule?.require_consecutive_days_off ?? false,
-      valid_from: rule?.valid_from ?? new Date().toISOString().slice(0, 10),
+      valid_from: rule?.valid_from ?? todayInSaoPaulo(),
       valid_to: rule?.valid_to ?? '',
       is_default: rule?.is_default ?? false,
       rh_validated: rule?.rh_validated ?? false,

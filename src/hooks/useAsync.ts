@@ -7,17 +7,23 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const fnRef = useRef(fn)
-  fnRef.current = fn
+  const requestRef = useRef(0)
+  useEffect(() => {
+    fnRef.current = fn
+  })
 
   const reload = useCallback(async () => {
+    // só a resposta da chamada mais recente é aplicada (evita sobrescrever dados novos por antigos)
+    const id = ++requestRef.current
     setLoading(true)
     setError(null)
     try {
-      setData(await fnRef.current())
+      const result = await fnRef.current()
+      if (id === requestRef.current) setData(result)
     } catch (e) {
-      setError(friendlyError(e))
+      if (id === requestRef.current) setError(friendlyError(e))
     } finally {
-      setLoading(false)
+      if (id === requestRef.current) setLoading(false)
     }
   }, [])
 

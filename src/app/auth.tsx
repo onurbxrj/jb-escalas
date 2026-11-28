@@ -24,15 +24,18 @@ const AuthContext = createContext<AuthState | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [initializing, setInitializing] = useState(true)
+  const [profileFor, setProfileFor] = useState<string | null>(null)
 
   const loadProfile = useCallback(async (s: Session | null) => {
     if (!s) {
       setProfile(null)
+      setProfileFor(null)
       return
     }
     const { data } = await supabase.from('profiles').select('id, full_name, role, active').eq('id', s.user.id).maybeSingle()
     setProfile((data as Profile | null) ?? null)
+    setProfileFor(s.user.id)
   }, [])
 
   useEffect(() => {
@@ -41,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!alive) return
       setSession(data.session)
       await loadProfile(data.session)
-      if (alive) setLoading(false)
+      if (alive) setInitializing(false)
     })
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s)
@@ -54,6 +57,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [loadProfile])
 
+  // enquanto há sessão mas o perfil ainda não chegou, continua "carregando" (evita aviso falso de perfil ausente)
+  const loading = initializing || (session !== null && profileFor !== session.user.id)
   const value = useMemo<AuthState>(
     () => ({
       loading,

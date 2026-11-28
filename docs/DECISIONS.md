@@ -13,3 +13,5 @@
 12. Aprovação só por RPC (trigger impede UPDATE direto para aprovada). O validated_at é zerado por qualquer edição de entradas.
 13. Snapshot por entrada (nome, setor, função): transferências não alteram escalas aprovadas.
 14. Chaves do Supabase local usadas nos testes são os valores públicos padrão da CLI; nunca chaves de produção.
+15. Playwright reaproveita o servidor em http://localhost:5173 se ja houver um (no Windows um Vite orfao bloqueia um segundo).
+16. Validacao servidor: aprovacao refaz inativo/ausencia/folga fixa/jornada/semana; descanso, consecutivos e domingos so no cliente.

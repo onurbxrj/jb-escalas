@@ -386,6 +386,18 @@ isOneToOne: false
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"replace_coverage":
+{ Args: { "p_rows": Json,"p_store": string }; Returns: undefined
+                           },
+"replace_schedule_entries":
+{ Args: { "p_entries": Json,"p_schedule": string }; Returns: undefined
+                           },
+"schedule_hard_violations":
+{ Args: { "p_id": string }; Returns: number
+                           },
+"set_user_store_access":
+{ Args: { "p_stores": (string)[],"p_user": string }; Returns: undefined
+                           },
 "transfer_employee":
 { Args: { "p_employee": string,"p_notes"?: string,"p_on": string,"p_to_store": string }; Returns: undefined
                            }

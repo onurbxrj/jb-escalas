@@ -140,9 +140,8 @@ export async function replaceCoverage(
   storeId: string,
   rows: { weekday: number; department_id: string; job_role_id: string | null; shift_id: string; min_count: number }[],
 ) {
-  unwrap(await supabase.from('coverage_requirements').delete().eq('store_id', storeId).select())
-  const positive = rows.filter((r) => r.min_count > 0).map((r) => ({ ...r, store_id: storeId }))
-  if (positive.length > 0) unwrap(await supabase.from('coverage_requirements').insert(positive).select())
+  // uma única operação no banco: ou grava tudo, ou não altera nada
+  unwrap(await supabase.rpc('replace_coverage', { p_store: storeId, p_rows: rows.filter((r) => r.min_count > 0) }))
 }
 
 // ---------- regras ----------
@@ -158,8 +157,5 @@ export const listProfiles = async () => unwrap(await supabase.from('profiles').s
 export const listAccess = async () => unwrap(await supabase.from('user_store_access').select('*'))
 export const setProfile = async (id: string, v: { role: 'admin' | 'manager'; active: boolean }) =>
   unwrap(await supabase.from('profiles').update(v).eq('id', id).select())
-export const setAccess = async (userId: string, storeIds: string[]) => {
-  unwrap(await supabase.from('user_store_access').delete().eq('user_id', userId).select())
-  if (storeIds.length > 0)
-    unwrap(await supabase.from('user_store_access').insert(storeIds.map((store_id) => ({ user_id: userId, store_id }))).select())
-}
+export const setAccess = async (userId: string, storeIds: string[]) =>
+  unwrap(await supabase.rpc('set_user_store_access', { p_user: userId, p_stores: storeIds }))

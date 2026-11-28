@@ -172,9 +172,22 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(print).toContainText('14/12/2026 a 20/12/2026')
     await expect(print).toContainText('Versão 1')
 
+    // na mídia de IMPRESSÃO o documento aparece e a interface some
+    await page.emulateMedia({ media: 'print' })
+    await expect(print).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeHidden()
+    await expect(page.getByRole('navigation', { name: 'Menu principal' })).toBeHidden()
+    await page.emulateMedia({ media: 'screen' })
+    await expect(print).toBeHidden()
+
     // histórico na lista
     await page.getByRole('link', { name: 'Escalas' }).click()
     await expect(page.getByText('Aprovada').first()).toBeVisible()
+
+    // a escala APROVADA vira histórico da seguinte: não há aviso de histórico ausente
+    await generateAndSave(page, '2026-12-21', '2026-12-27')
+    await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeVisible()
+    await expect(page.getByText(/Não há escala anterior no histórico/)).toHaveCount(0)
 
     // restaura a regra demonstrativa como não validada (estado honesto do ambiente local)
     const admin = await loginAs('admin@demo.local')
@@ -187,6 +200,19 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(page.getByRole('link', { name: 'Peixaria JB de Bangu' })).toBeVisible()
     await expect(page.getByRole('link', { name: STORE })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Nova loja' })).toHaveCount(0)
+  })
+
+  test('cadastro exige dias para folga fixa; gestor vê jornada e escala do funcionário', async ({ page }) => {
+    await login(page, 'gestor@demo.local')
+    await page.getByRole('link', { name: 'Funcionários' }).click()
+    await page.getByRole('button', { name: 'Escala' }).first().click()
+    await expect(page.getByText('Jornada contratual:')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Novo funcionário' }).click()
+    await page.getByLabel('Nome completo').fill('Teste Folga Fixa')
+    await page.getByLabel('Tipo de folga').selectOption('fixa')
+    await page.getByRole('button', { name: 'Salvar funcionário' }).click()
+    await expect(page.getByText('Folga fixa: marque ao menos um dia de folga fixa.')).toBeVisible()
   })
 
   test('simulador calcula o exemplo do enunciado', async ({ page }) => {
