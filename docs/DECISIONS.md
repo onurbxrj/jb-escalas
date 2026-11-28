@@ -7,3 +7,9 @@
 6. Datas de calendário como string `YYYY-MM-DD`; minutos inteiros para durações.
 7. Turnos limitados ao mesmo dia no MVP.
 8. Windows: rodar vitest/playwright pelo PowerShell (cwd com 'D:' maiúsculo). No Git Bash (cwd '/d/...') o vitest carrega duas instâncias e falha com 'failed to find the current suite'.
+9. UI com componentes próprios em Tailwind (sem a CLI do shadcn/ui): o prompt pede shadcn "quando necessário"; os componentes usados são poucos e simples.
+10. Situação do funcionário no formulário: Ativo/Inativo. Férias e afastamento são ausências com data inicial e final (o status ferias/afastado existe no banco mas não é usado pelo app).
+11. Escalas são geradas em semanas completas (segunda a domingo) para validar a transição entre semanas e meses; dias fora do período aparecem esmaecidos.
+12. Aprovação só por RPC (trigger impede UPDATE direto para aprovada). O validated_at é zerado por qualquer edição de entradas.
+13. Snapshot por entrada (nome, setor, função): transferências não alteram escalas aprovadas.
+14. Chaves do Supabase local usadas nos testes são os valores públicos padrão da CLI; nunca chaves de produção.

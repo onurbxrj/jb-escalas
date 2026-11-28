@@ -1,0 +1,165 @@
+import { supabase } from '@/lib/supabase'
+import type { Database } from '@/types/database'
+
+type Tables = Database['public']['Tables']
+export type Row<T extends keyof Tables> = Tables[T]['Row']
+export type Insert<T extends keyof Tables> = Tables[T]['Insert']
+
+export type Store = Row<'stores'>
+export type StoreHour = Row<'store_hours'>
+export type Department = Row<'departments'>
+export type JobRole = Row<'job_roles'>
+export type ShiftRow = Row<'shifts'>
+export type EmployeeRow = Row<'employees'>
+export type UnavailabilityRow = Row<'employee_unavailability'>
+export type CoverageRow = Row<'coverage_requirements'>
+export type WorkRuleRow = Row<'work_rules'>
+export type ScheduleRow = Row<'schedules'>
+export type ScheduleEntryRow = Row<'schedule_entries'>
+export type ProfileRow = Row<'profiles'>
+
+/** Lança erro com a mensagem do banco; devolve os dados. */
+export function unwrap<T>(r: { data: T; error: { message: string } | null }): NonNullable<T> {
+  if (r.error) throw new Error(r.error.message)
+  return r.data as NonNullable<T>
+}
+
+// ---------- lojas ----------
+export const listStores = async () =>
+  unwrap(await supabase.from('stores').select('*').order('name'))
+
+export const getStore = async (id: string) =>
+  unwrap(await supabase.from('stores').select('*').eq('id', id).single())
+
+export const listStoreHours = async (storeId: string) =>
+  unwrap(await supabase.from('store_hours').select('*').eq('store_id', storeId).order('weekday'))
+
+export interface HourInput {
+  weekday: number
+  is_open: boolean
+  open_time: string | null
+  close_time: string | null
+}
+
+export async function saveStore(
+  id: string | null,
+  values: { name: string; code: string; manager_name: string | null; notes: string | null; active: boolean },
+  hours: HourInput[],
+): Promise<string> {
+  let storeId = id
+  if (id) {
+    unwrap(await supabase.from('stores').update(values).eq('id', id).select())
+  } else {
+    storeId = unwrap(await supabase.from('stores').insert(values).select('id').single()).id
+  }
+  const rows = hours.map((h) => ({
+    store_id: storeId as string,
+    weekday: h.weekday,
+    is_open: h.is_open,
+    open_time: h.is_open ? h.open_time : null,
+    close_time: h.is_open ? h.close_time : null,
+  }))
+  unwrap(await supabase.from('store_hours').upsert(rows, { onConflict: 'store_id,weekday' }).select())
+  return storeId as string
+}
+
+export const setStoreActive = async (id: string, active: boolean) =>
+  unwrap(await supabase.from('stores').update({ active }).eq('id', id).select())
+
+// ---------- setores e funções ----------
+export const listDepartments = async () =>
+  unwrap(await supabase.from('departments').select('*').order('name'))
+export const listJobRoles = async () => unwrap(await supabase.from('job_roles').select('*').order('name'))
+
+export const saveDepartment = async (id: string | null, v: { name: string; active: boolean }) =>
+  id
+    ? unwrap(await supabase.from('departments').update(v).eq('id', id).select())
+    : unwrap(await supabase.from('departments').insert(v).select())
+
+export const saveJobRole = async (
+  id: string | null,
+  v: { name: string; department_id: string | null; active: boolean },
+) =>
+  id
+    ? unwrap(await supabase.from('job_roles').update(v).eq('id', id).select())
+    : unwrap(await supabase.from('job_roles').insert(v).select())
+
+// ---------- turnos ----------
+export const listShifts = async (storeId?: string) => {
+  const q = supabase.from('shifts').select('*').order('start_time')
+  return unwrap(await (storeId ? q.eq('store_id', storeId) : q))
+}
+
+export const saveShift = async (
+  id: string | null,
+  v: {
+    store_id: string
+    name: string
+    start_time: string
+    end_time: string
+    break_minutes: number
+    active: boolean
+  },
+) =>
+  id
+    ? unwrap(await supabase.from('shifts').update(v).eq('id', id).select())
+    : unwrap(await supabase.from('shifts').insert(v).select())
+
+// ---------- funcionários ----------
+export const listEmployees = async (storeId?: string) => {
+  const q = supabase.from('employees').select('*').order('full_name')
+  return unwrap(await (storeId ? q.eq('store_id', storeId) : q))
+}
+
+export type EmployeeInput = Omit<Insert<'employees'>, 'id' | 'created_at' | 'updated_at'>
+
+export const saveEmployee = async (id: string | null, v: EmployeeInput) =>
+  id
+    ? unwrap(await supabase.from('employees').update(v).eq('id', id).select())
+    : unwrap(await supabase.from('employees').insert(v).select())
+
+export const listUnavailability = async (employeeId?: string) => {
+  const q = supabase.from('employee_unavailability').select('*').order('start_date', { ascending: false })
+  return unwrap(await (employeeId ? q.eq('employee_id', employeeId) : q))
+}
+
+export const addUnavailability = async (v: Insert<'employee_unavailability'>) =>
+  unwrap(await supabase.from('employee_unavailability').insert(v).select())
+
+export const removeUnavailability = async (id: string) =>
+  unwrap(await supabase.from('employee_unavailability').delete().eq('id', id).select())
+
+export const transferEmployee = async (employeeId: string, toStore: string, on: string, notes: string | null) =>
+  unwrap(await supabase.rpc('transfer_employee', { p_employee: employeeId, p_to_store: toStore, p_on: on, p_notes: notes ?? undefined }))
+
+// ---------- cobertura ----------
+export const listCoverage = async (storeId: string) =>
+  unwrap(await supabase.from('coverage_requirements').select('*').eq('store_id', storeId))
+
+export async function replaceCoverage(
+  storeId: string,
+  rows: { weekday: number; department_id: string; job_role_id: string | null; shift_id: string; min_count: number }[],
+) {
+  unwrap(await supabase.from('coverage_requirements').delete().eq('store_id', storeId).select())
+  const positive = rows.filter((r) => r.min_count > 0).map((r) => ({ ...r, store_id: storeId }))
+  if (positive.length > 0) unwrap(await supabase.from('coverage_requirements').insert(positive).select())
+}
+
+// ---------- regras ----------
+export const listRules = async () => unwrap(await supabase.from('work_rules').select('*').order('valid_from', { ascending: false }))
+
+export const saveRule = async (id: string | null, v: Insert<'work_rules'>) =>
+  id
+    ? unwrap(await supabase.from('work_rules').update(v).eq('id', id).select())
+    : unwrap(await supabase.from('work_rules').insert(v).select())
+
+// ---------- usuários ----------
+export const listProfiles = async () => unwrap(await supabase.from('profiles').select('*').order('full_name'))
+export const listAccess = async () => unwrap(await supabase.from('user_store_access').select('*'))
+export const setProfile = async (id: string, v: { role: 'admin' | 'manager'; active: boolean }) =>
+  unwrap(await supabase.from('profiles').update(v).eq('id', id).select())
+export const setAccess = async (userId: string, storeIds: string[]) => {
+  unwrap(await supabase.from('user_store_access').delete().eq('user_id', userId).select())
+  if (storeIds.length > 0)
+    unwrap(await supabase.from('user_store_access').insert(storeIds.map((store_id) => ({ user_id: userId, store_id }))).select())
+}

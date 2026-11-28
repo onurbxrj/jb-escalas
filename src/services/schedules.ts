@@ -1,0 +1,269 @@
+import { addDays, expandToFullWeeks } from '@/domain/calculations/dates'
+import type { DateStr } from '@/domain/calculations/dates'
+import type {
+  Deficit,
+  Employee,
+  Entry,
+  GenerationInput,
+  GenerationResult,
+  ScheduleContext,
+  Violation,
+  Warning,
+  WorkRule,
+} from '@/domain/scheduling/types'
+import { validateSchedule } from '@/domain/validation/validateSchedule'
+import type { DateRange } from '@/domain/validation/validateSchedule'
+import { supabase } from '@/lib/supabase'
+import { unwrap } from './db'
+import type { EmployeeRow, ScheduleRow } from './db'
+import { toAbsence, toCoverage, toEmployee, toEntry, toRule, toShift } from './mappers'
+
+export const HISTORY_DAYS = 21
+
+export const STATUS_LABEL: Record<string, string> = {
+  rascunho: 'Rascunho',
+  em_revisao: 'Em revisão',
+  aprovada: 'Aprovada',
+  substituida: 'Substituída',
+  cancelada: 'Cancelada',
+}
+
+export async function listSchedules(storeId?: string) {
+  const q = supabase.from('schedules').select('*').order('period_start', { ascending: false }).order('version', { ascending: false })
+  return unwrap(await (storeId ? q.eq('store_id', storeId) : q))
+}
+
+/** Histórico aprovado dos funcionários nos 21 dias anteriores ao intervalo. */
+async function loadHistory(employeeIds: string[], rangeStart: DateStr): Promise<Entry[]> {
+  if (employeeIds.length === 0) return []
+  const from = addDays(rangeStart, -HISTORY_DAYS)
+  const to = addDays(rangeStart, -1)
+  const rows = unwrap(
+    await supabase
+      .from('schedule_entries')
+      .select('*, schedules!inner(status, period_start, period_end)')
+      .in('employee_id', employeeIds)
+      .gte('date', from)
+      .lte('date', to)
+      .eq('schedules.status', 'aprovada'),
+  )
+  return rows
+    .filter((r) => r.date >= r.schedules.period_start && r.date <= r.schedules.period_end)
+    .map(toEntry)
+}
+
+/** Regras que valem no intervalo e se aplicam à equipe (padrão + próprias dos funcionários). */
+export function relevantRules(rules: WorkRule[], employees: Employee[], range: DateRange): WorkRule[] {
+  const own = new Set(employees.map((e) => e.ruleId).filter((x): x is string => !!x))
+  return rules.filter(
+    (r) => r.validFrom <= range.rangeEnd && (r.validTo === null || r.validTo >= range.rangeStart) && (r.isDefault || own.has(r.id)),
+  )
+}
+
+export interface LoadedInput {
+  input: GenerationInput
+  employeeRows: EmployeeRow[]
+}
+
+/** Monta a entrada do motor com dados reais da loja (nada de dados fixos no código). */
+export async function buildGenerationInput(
+  storeId: string,
+  periodStart: DateStr,
+  periodEnd: DateStr,
+  opts: { excludeEmployeeIds?: string[]; maxIterations?: number } = {},
+): Promise<LoadedInput> {
+  const range = expandToFullWeeks(periodStart, periodEnd)
+  const [empRows, shiftRows, covRows, ruleRows] = await Promise.all([
+    supabase.from('employees').select('*').eq('store_id', storeId).then(unwrap),
+    supabase.from('shifts').select('*').eq('store_id', storeId).eq('active', true).then(unwrap),
+    supabase.from('coverage_requirements').select('*').eq('store_id', storeId).then(unwrap),
+    supabase.from('work_rules').select('*').eq('active', true).then(unwrap),
+  ])
+  const excluded = new Set(opts.excludeEmployeeIds ?? [])
+  const employeeRows = empRows.filter((e) => !excluded.has(e.id))
+  const employees = employeeRows.map(toEmployee)
+  const ids = employeeRows.map((e) => e.id)
+  const absRows = ids.length
+    ? unwrap(
+        await supabase
+          .from('employee_unavailability')
+          .select('*')
+          .in('employee_id', ids)
+          .lte('start_date', range.end)
+          .gte('end_date', range.start),
+      )
+    : []
+  const history = await loadHistory(ids, range.start)
+  const rules = relevantRules(ruleRows.map(toRule), employees, { rangeStart: range.start, rangeEnd: range.end })
+  return {
+    employeeRows,
+    input: {
+      employees,
+      shifts: shiftRows.map(toShift),
+      rules,
+      absences: absRows.map(toAbsence),
+      coverages: covRows.map(toCoverage),
+      history,
+      periodStart,
+      periodEnd,
+      maxIterations: opts.maxIterations,
+    },
+  }
+}
+
+export interface ValidationSnapshot {
+  conflicts: Violation[]
+  deficits: Deficit[]
+  warnings: Warning[]
+}
+
+function entryToRow(scheduleId: string, e: Entry, emp: EmployeeRow | undefined, nameFallback: string) {
+  return {
+    schedule_id: scheduleId,
+    employee_id: e.employeeId,
+    employee_name: emp?.full_name ?? nameFallback,
+    department_id: emp?.department_id ?? null,
+    job_role_id: emp?.job_role_id ?? null,
+    date: e.date,
+    kind: e.kind,
+    shift_id: e.kind === 'trabalho' ? (e.shiftId ?? null) : null,
+    start_minutes: e.kind === 'trabalho' ? (e.start ?? null) : null,
+    end_minutes: e.kind === 'trabalho' ? (e.end ?? null) : null,
+    break_minutes: e.kind === 'trabalho' ? (e.breakMinutes ?? null) : null,
+    note: e.note ?? null,
+  }
+}
+
+/** Grava a escala gerada como rascunho (inclusive incompleta) com snapshot das regras e validação. */
+export async function saveGeneratedDraft(
+  storeId: string,
+  input: GenerationInput,
+  result: GenerationResult,
+  employeeRows: EmployeeRow[],
+): Promise<string> {
+  const empById = new Map(employeeRows.map((e) => [e.id, e]))
+  const { data: maxV } = await supabase
+    .from('schedules')
+    .select('version')
+    .eq('store_id', storeId)
+    .eq('period_start', input.periodStart)
+    .eq('period_end', input.periodEnd)
+    .order('version', { ascending: false })
+    .limit(1)
+  const version = (maxV?.[0]?.version ?? 0) + 1
+  const schedule = unwrap(
+    await supabase
+      .from('schedules')
+      .insert({
+        store_id: storeId,
+        period_start: input.periodStart,
+        period_end: input.periodEnd,
+        version,
+        rules_snapshot: JSON.parse(JSON.stringify({ rules: input.rules, capturedAt: new Date().toISOString() })),
+        generation_status: result.status,
+      })
+      .select('id')
+      .single(),
+  )
+  const rows = result.entries.map((e) => entryToRow(schedule.id, e, empById.get(e.employeeId), 'Funcionário'))
+  for (let i = 0; i < rows.length; i += 500) {
+    unwrap(await supabase.from('schedule_entries').insert(rows.slice(i, i + 500)).select('id'))
+  }
+  await persistValidation(schedule.id, { conflicts: result.conflicts, deficits: result.deficits, warnings: result.warnings })
+  return schedule.id
+}
+
+/** Salva o resultado da validação; só então a escala fica apta à aprovação (validated_at). */
+export async function persistValidation(scheduleId: string, v: ValidationSnapshot) {
+  unwrap(
+    await supabase
+      .from('schedules')
+      .update({
+        validation: JSON.parse(JSON.stringify(v)),
+        hard_violation_count: v.conflicts.length,
+        deficit_count: v.deficits.reduce((s, d) => s + d.missing, 0),
+        validated_at: new Date().toISOString(),
+      })
+      .eq('id', scheduleId)
+      .select('id'),
+  )
+}
+
+export interface LoadedSchedule {
+  schedule: ScheduleRow
+  entries: Entry[]
+  names: Map<string, string>
+  ctx: ScheduleContext
+  range: DateRange
+}
+
+export async function loadSchedule(id: string): Promise<LoadedSchedule> {
+  const schedule = unwrap(await supabase.from('schedules').select('*').eq('id', id).single())
+  const entryRows = unwrap(await supabase.from('schedule_entries').select('*').eq('schedule_id', id).order('date'))
+  const range = expandToFullWeeks(schedule.period_start, schedule.period_end)
+  const ids = [...new Set(entryRows.map((e) => e.employee_id))]
+  const [empRows, shiftRows, covRows] = await Promise.all([
+    ids.length ? supabase.from('employees').select('*').in('id', ids).then(unwrap) : Promise.resolve([] as EmployeeRow[]),
+    supabase.from('shifts').select('*').eq('store_id', schedule.store_id).then(unwrap),
+    supabase.from('coverage_requirements').select('*').eq('store_id', schedule.store_id).then(unwrap),
+  ])
+  const absRows = ids.length
+    ? unwrap(await supabase.from('employee_unavailability').select('*').in('employee_id', ids).lte('start_date', range.end).gte('end_date', range.start))
+    : []
+  const history = await loadHistory(ids, range.start)
+  const snapshotRules = ((schedule.rules_snapshot as { rules?: WorkRule[] } | null)?.rules ?? []) as WorkRule[]
+  const names = new Map(entryRows.map((e) => [e.employee_id, e.employee_name]))
+  return {
+    schedule,
+    entries: entryRows.map(toEntry),
+    names,
+    range: { rangeStart: range.start, rangeEnd: range.end },
+    ctx: {
+      employees: empRows.map(toEmployee),
+      shifts: shiftRows.map(toShift),
+      rules: snapshotRules,
+      absences: absRows.map(toAbsence),
+      coverages: covRows.map(toCoverage),
+      history,
+    },
+  }
+}
+
+/** Revalida a escala inteira com o mesmo validador do motor. */
+export function revalidate(ctx: ScheduleContext, entries: Entry[], range: DateRange): ValidationSnapshot {
+  const v = validateSchedule(ctx, entries, range)
+  return { conflicts: v.conflicts, deficits: v.deficits, warnings: v.warnings }
+}
+
+/** Substitui as entradas do rascunho pelas editadas e grava a validação correspondente. */
+export async function saveEditedDraft(
+  scheduleId: string,
+  entries: Entry[],
+  names: Map<string, string>,
+  ctx: ScheduleContext,
+  validation: ValidationSnapshot,
+) {
+  const empRows = ctx.employees
+  unwrap(await supabase.from('schedule_entries').delete().eq('schedule_id', scheduleId).select('id'))
+  const rows = entries.map((e) => {
+    const emp = empRows.find((x) => x.id === e.employeeId)
+    return {
+      ...entryToRow(scheduleId, e, undefined, names.get(e.employeeId) ?? 'Funcionário'),
+      department_id: emp?.departmentId ?? null,
+      job_role_id: emp?.jobRoleId ?? null,
+    }
+  })
+  for (let i = 0; i < rows.length; i += 500) {
+    unwrap(await supabase.from('schedule_entries').insert(rows.slice(i, i + 500)).select('id'))
+  }
+  await persistValidation(scheduleId, validation)
+}
+
+export const approveSchedule = async (id: string, justification: string | null) =>
+  unwrap(await supabase.rpc('approve_schedule', { p_id: id, p_justification: justification ?? undefined }))
+
+export const createRevision = async (id: string) =>
+  unwrap(await supabase.rpc('create_revision', { p_id: id })) as unknown as string
+
+export const cancelSchedule = async (id: string) =>
+  unwrap(await supabase.from('schedules').update({ status: 'cancelada' }).eq('id', id).select('id'))
