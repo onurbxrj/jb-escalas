@@ -1,0 +1,37 @@
+# Regras de Negócio
+
+## Aviso jurídico
+Parâmetros trabalhistas são **configuráveis, com vigência** e iniciam como **demonstrativos, não validados pelo RH**. Escala baseada em regra não validada não pode ser aprovada. O app não garante conformidade jurídica.
+
+## Perfil demonstrativo padrão (rh_validated = false)
+44h/semana (2640 min), 10h/dia (600 min), 5 dias de trabalho + 2 folgas, máx. 6 dias consecutivos, intervalo mín. 60 min, descanso entre jornadas 11h (660 min), pelo menos 1 domingo de folga a cada 3 semanas.
+
+## Turnos
+Mesmo dia apenas (saída > entrada). Líquida = saída − entrada − intervalo, em minutos inteiros.
+
+## Cobertura
+Mínimo por loja × dia da semana × setor × (função opcional) × turno. Um funcionário não preenche postos simultâneos (uma entrada por dia).
+
+## Hard constraints
+1. Funcionário ativo e sem ausência no dia (férias/afastamento/indisponibilidade).
+2. Uma entrada por funcionário/dia.
+3. Folgas fixas respeitadas.
+4. Dias trabalhados por semana ≤ dias da regra (5).
+5. Horas semanais ≤ min(jornada contratual, máximo da regra); sem hora extra.
+6. Jornada diária ≤ máximo diário; intervalo ≥ mínimo.
+7. Descanso entre jornadas ≥ mínimo (inclui histórico).
+8. Dias consecutivos ≤ limite (inclui histórico).
+9. Rodízio de domingos: ≥ 1 domingo de folga a cada N semanas.
+10. Turno pertence à mesma loja e é permitido ao funcionário.
+
+## Soft constraints (ordem de prioridade)
+Cobertura → equilíbrio de folgas → equilíbrio de domingos → preferências individuais.
+
+## Status do motor
+`viavel`, `deficit_operacional`, `inviavel_comprovado` (só com prova agregada), `nao_encontrada_no_limite`, `config_invalida`.
+
+## Aprovação
+Bloqueada com violação obrigatória, regra não validada pelo RH ou escala sem validação. Déficit operacional exige admin + justificativa. Escala aprovada é imutável; edição cria nova versão (rascunho); a anterior vira `substituida` na aprovação da nova. Sem duas aprovadas conflitantes (mesmo funcionário e data).
+
+## Histórico
+Transferências e alterações contratuais não alteram escalas aprovadas.

@@ -1,0 +1,10 @@
+# JB Escalas — instruções permanentes
+App interno (Grupo JB Pescados) para gerar escalas 5x2. Stack: Vite + React 19 + TS estrito + Tailwind 4 + Supabase (local via Docker) + Zod + RHF + Vitest + Playwright.
+
+- Ler antes: docs/PRD.md, SPEC.md, BUSINESS_RULES.md, TASKS.md, PROGRESS.md. Continuar da primeira tarefa pendente.
+- Domínio (`src/domain`) é TS puro e determinístico; TDD (teste primeiro). Minutos inteiros; datas `YYYY-MM-DD`.
+- Regras trabalhistas são parâmetros com vigência; demonstrativas até validação do RH. Nunca flexibilizar hard constraints silenciosamente.
+- Nunca expor service_role no front. RLS em tudo. Seed só em dev.
+- Fora do MVP: ver docs/PRD.md.
+- Comandos: `npm run dev|typecheck|lint|test|build|test:e2e`, `npx supabase start|db reset`.
+- Atualizar TASKS.md e PROGRESS.md ao fim de cada fase. UI e mensagens em português.
