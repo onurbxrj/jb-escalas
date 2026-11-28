@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "preview": "vite preview",
     "db:start": "supabase start",
-    "db:reset": "supabase db reset"
+    "db:reset": "supabase db reset",
+    "test:db": "vitest run --config vitest.db.config.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
