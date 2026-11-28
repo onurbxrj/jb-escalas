@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest'
+import { eachDay, isSunday, weekdayMon0 } from '../calculations/dates'
+import { validateSchedule } from '../validation/validateSchedule'
+import { generateSchedule } from './engine'
+import {
+  SHIFT_CLOSE,
+  SHIFT_MID,
+  SHIFT_OPEN,
+  everyDay,
+  makeContext,
+  makeEmployee,
+  makeRule,
+  makeTeam,
+  work,
+} from './fixtures'
+import type { Entry, GenerationInput } from './types'
+
+const base = (over: Partial<GenerationInput> = {}): GenerationInput => ({
+  ...makeContext(),
+  periodStart: '2026-03-02',
+  periodEnd: '2026-03-08',
+  ...over,
+})
+
+const worked = (entries: Entry[], id: string) =>
+  entries.filter((e) => e.employeeId === id && e.kind === 'trabalho')
+
+describe('generateSchedule', () => {
+  it('TEST-005: gera 5x2 viável, sem conflitos nem déficit', () => {
+    const r = generateSchedule(base({ employees: makeTeam(9), coverages: everyDay('abertura', 5) }))
+    expect(r.status).toBe('viavel')
+    expect(r.conflicts).toEqual([])
+    expect(r.deficits).toEqual([])
+    for (const e of makeTeam(9)) {
+      expect(worked(r.entries, e.id)).toHaveLength(5)
+    }
+  })
+
+  it('o resultado é validado pelo mesmo validador (fonte única)', () => {
+    const input = base({ employees: makeTeam(9), coverages: everyDay('abertura', 5) })
+    const r = generateSchedule(input)
+    const v = validateSchedule(input, r.entries, { rangeStart: r.rangeStart, rangeEnd: r.rangeEnd })
+    expect(v.conflicts).toEqual([])
+    expect(v.deficits).toEqual([])
+  })
+
+  it('TEST-003: funcionário inativo não participa da escala', () => {
+    const team = [...makeTeam(8), makeEmployee('inativo', { active: false })]
+    const r = generateSchedule(base({ employees: team, coverages: everyDay('abertura', 3) }))
+    expect(r.entries.some((e) => e.employeeId === 'inativo')).toBe(false)
+  })
+
+  it('TEST-006: respeita a jornada contratual (20h/semana = no máximo 2 turnos de 8h24)', () => {
+    const team = [makeEmployee('parcial', { weeklyMinutes: 1200 })]
+    const r = generateSchedule(base({ employees: team, coverages: everyDay('abertura', 1) }))
+    expect(r.hoursByEmployee['parcial']).toBeLessThanOrEqual(1200)
+    expect(r.conflicts).toEqual([])
+    expect(worked(r.entries, 'parcial').length).toBeLessThanOrEqual(2)
+  })
+
+  it('TEST-007: respeita folgas fixas', () => {
+    const team = makeTeam(9).map((e, i) => (i < 3 ? { ...e, fixedDaysOff: [5, 6] } : e))
+    const r = generateSchedule(base({ employees: team, coverages: everyDay('abertura', 5) }))
+    for (const id of ['f01', 'f02', 'f03']) {
+      expect(worked(r.entries, id).map((e) => weekdayMon0(e.date))).not.toContain(5)
+      expect(worked(r.entries, id).map((e) => weekdayMon0(e.date))).not.toContain(6)
+    }
+    expect(r.conflicts).toEqual([])
+  })
+
+  it.each([
+    ['TEST-008', 'ferias'],
+    ['TEST-009', 'afastamento'],
+    ['TEST-010', 'indisponivel'],
+  ] as const)('%s: não escala durante %s e registra o motivo', (_t, kind) => {
+    const r = generateSchedule(
+      base({
+        employees: makeTeam(9),
+        coverages: everyDay('abertura', 4),
+        absences: [{ employeeId: 'f01', kind, startDate: '2026-03-03', endDate: '2026-03-05' }],
+      }),
+    )
+    const mine = r.entries.filter((e) => e.employeeId === 'f01')
+    for (const d of ['2026-03-03', '2026-03-04', '2026-03-05']) {
+      expect(mine.find((e) => e.date === d)?.kind).toBe(kind)
+    }
+    expect(r.conflicts).toEqual([])
+  })
+
+  it('TEST-011: respeita o descanso entre jornadas mesmo com turnos variados', () => {
+    const rule = makeRule({ minRestBetweenShiftsMinutes: 13 * 60 })
+    const input = base({
+      employees: makeTeam(9),
+      rules: [rule],
+      coverages: [...everyDay('abertura', 3), ...everyDay('fechamento', 2)],
+    })
+    const r = generateSchedule(input)
+    expect(r.conflicts.filter((c) => c.code === 'DESCANSO')).toEqual([])
+  })
+
+  it('TEST-012: rodízio de domingos em 4 semanas (nunca 3 domingos seguidos)', () => {
+    const r = generateSchedule(
+      base({
+        employees: makeTeam(9),
+        coverages: everyDay('abertura', 5),
+        periodStart: '2026-03-02',
+        periodEnd: '2026-03-29',
+      }),
+    )
+    expect(r.conflicts.filter((c) => c.code === 'DOMINGO')).toEqual([])
+    const sundays = eachDay(r.rangeStart, r.rangeEnd).filter(isSunday)
+    for (const e of makeTeam(9)) {
+      const flags = sundays.map((d) => worked(r.entries, e.id).some((x) => x.date === d))
+      for (let i = 0; i + 2 < flags.length; i++) {
+        expect(flags[i] && flags[i + 1] && flags[i + 2]).toBe(false)
+      }
+    }
+  })
+
+  it('TEST-014: equipe insuficiente é inviabilidade comprovada, com diagnóstico', () => {
+    const r = generateSchedule(base({ employees: makeTeam(3), coverages: everyDay('abertura', 4) }))
+    expect(r.status).toBe('inviavel_comprovado')
+    expect(r.deficits.length).toBeGreaterThan(0)
+    expect(r.diagnostics.join(' ')).toMatch(/Faltam funcionários/)
+  })
+
+  it('TEST-015: ninguém elegível para o turno de fechamento', () => {
+    const team = makeTeam(9, { allowedShiftIds: ['abertura', 'intermediario'] })
+    const r = generateSchedule(base({ employees: team, coverages: everyDay('fechamento', 1) }))
+    expect(r.status).toBe('inviavel_comprovado')
+    expect(r.diagnostics.join(' ')).toMatch(/elegíveis/)
+  })
+
+  it('config inválida: cobertura que cita turno inexistente', () => {
+    const r = generateSchedule(
+      base({
+        employees: makeTeam(5),
+        coverages: [{ weekday: 0, departmentId: 'peixaria', jobRoleId: null, shiftId: 'nao-existe', minCount: 1 }],
+      }),
+    )
+    expect(r.status).toBe('config_invalida')
+    expect(r.entries).toEqual([])
+  })
+
+  it('config inválida: sem regra trabalhista vigente', () => {
+    const r = generateSchedule(base({ employees: makeTeam(5), rules: [] }))
+    expect(r.status).toBe('config_invalida')
+  })
+
+  it('TEST-021/022: semanas e meses — período atravessa virada de mês sem conflitos', () => {
+    const input = base({
+      employees: makeTeam(9),
+      coverages: everyDay('abertura', 5),
+      periodStart: '2026-03-25',
+      periodEnd: '2026-04-10',
+    })
+    const r = generateSchedule(input)
+    expect(r.rangeStart).toBe('2026-03-23')
+    expect(r.rangeEnd).toBe('2026-04-12')
+    expect(r.conflicts).toEqual([])
+    expect(r.status).toBe('viavel')
+  })
+
+  it('TEST-021: usa o histórico — quem fechou 6 dias seguidos folga na segunda', () => {
+    const history = eachDay('2026-02-24', '2026-03-01').map((d) => work('f01', d, SHIFT_OPEN))
+    const r = generateSchedule(
+      base({ employees: makeTeam(9), coverages: everyDay('abertura', 4), history }),
+    )
+    const mon = r.entries.find((e) => e.employeeId === 'f01' && e.date === '2026-03-02')
+    expect(mon?.kind).toBe('folga')
+    expect(r.conflicts).toEqual([])
+  })
+
+  it('TEST-026: entradas idênticas produzem resultado idêntico', () => {
+    const input = base({
+      employees: makeTeam(9),
+      coverages: [...everyDay('abertura', 3), ...everyDay('fechamento', 2)],
+    })
+    expect(generateSchedule(input)).toEqual(generateSchedule(structuredClone(input)))
+  })
+
+  it('TEST-028: sem escala anterior gera aviso e continua', () => {
+    const r = generateSchedule(base({ employees: makeTeam(9), coverages: everyDay('abertura', 3) }))
+    expect(r.warnings.map((w) => w.code)).toContain('HISTORICO_AUSENTE')
+    expect(r.status).toBe('viavel')
+  })
+
+  it('TEST-029: limite de busca esgotado nunca afirma inviabilidade', () => {
+    // 9 pessoas, 6 por dia em 3 turnos: viável em tese (45 >= 42); sem busca local pode sobrar déficit.
+    const input = base({
+      employees: makeTeam(9),
+      coverages: [...everyDay('abertura', 2), ...everyDay('intermediario', 2), ...everyDay('fechamento', 2)],
+      maxIterations: 0,
+    })
+    const r = generateSchedule(input)
+    expect(r.status).not.toBe('inviavel_comprovado')
+    expect(['viavel', 'nao_encontrada_no_limite']).toContain(r.status)
+    expect(r.iterations).toBe(0)
+  })
+
+  it('não gera hora extra: nenhum funcionário excede a jornada', () => {
+    const r = generateSchedule(
+      base({
+        employees: makeTeam(6),
+        coverages: [...everyDay('abertura', 3), ...everyDay('fechamento', 2)],
+      }),
+    )
+    for (const e of makeTeam(6)) {
+      expect(r.hoursByEmployee[e.id] ?? 0).toBeLessThanOrEqual(2640)
+    }
+    expect(r.conflicts).toEqual([])
+    void SHIFT_MID
+    void SHIFT_CLOSE
+  })
+})
