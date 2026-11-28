@@ -9,7 +9,7 @@
 - App: login/recuperação/redefinição de senha, rotas protegidas, lojas (horário por dia), setores/funções, funcionários (ausências, transferência, inativação), turnos, cobertura (duplicar dia), simulador, assistente de geração em 5 etapas, grade semanal/mensal, edição manual com revalidação imediata, troca de dia entre funcionários, aprovação, nova versão, histórico, impressão A4 paisagem, copiar resumo, painel, configurações (regras, setores, funções, usuários).
 
 ## Auditoria
-Ver `docs/AUDITORIA.md`: 14 defeitos corrigidos na auditoria geral e 4 na auditoria profunda do motor (2 de gravidade alta em segurança/dados, 1 crash do motor) e lacunas remanescentes listadas.
+Ver `docs/AUDITORIA.md`: auditoria geral (14 defeitos corrigidos, incluindo 2 de gravidade alta em segurança/dados e 1 crash do motor) e auditoria profunda do motor (4 defeitos corrigidos: dias consecutivos herdados do histórico, ordem do rodízio de domingos, desempenho e geração fora da thread da página). Lacunas remanescentes listadas no mesmo arquivo.
 
 ## Verificações executadas (2026-11-28, após a auditoria)
 | Comando | Resultado |
