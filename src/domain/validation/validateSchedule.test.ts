@@ -208,3 +208,25 @@ describe('selectRule (TEST-024 vigência)', () => {
     expect(r.conflicts.map((c) => c.code)).toContain('HORAS_SEMANA')
   })
 })
+
+describe('dias consecutivos herdados (auditoria)', () => {
+  it('histórico que já passou do limite: trabalhar no 1º dia do período prolonga a sequência e é violação', () => {
+    // regra mais rígida (5) e histórico com 6 dias seguidos (aprovado sob regra antiga)
+    const rule = makeRule({ maxConsecutiveDays: 5 })
+    const history = eachDay('2026-02-24', '2026-03-01').map((d) => work('a', d))
+    const r = validateSchedule(
+      makeContext({ employees: [makeEmployee('a')], rules: [rule], history }),
+      mondayToFriday('a'),
+      RANGE,
+    )
+    expect(r.conflicts.find((c) => c.code === 'CONSECUTIVOS')?.date).toBe('2026-03-02')
+  })
+
+  it('uma sequência longa no período é reportada uma vez (no dia que ultrapassa)', () => {
+    const rule = makeRule({ maxConsecutiveDays: 3, workDays: 7, weeklyMaxMinutes: 6000 })
+    const emp = makeEmployee('a', { weeklyMinutes: 6000 })
+    const entries = WEEK.map((d) => work('a', d))
+    const r = validateSchedule(makeContext({ employees: [emp], rules: [rule], history: [off('a', '2026-03-01')] }), entries, RANGE)
+    expect(r.conflicts.filter((c) => c.code === 'CONSECUTIVOS').map((c) => c.date)).toEqual(['2026-03-05'])
+  })
+})

@@ -37,6 +37,7 @@ O seed cria 4 unidades, 12 funcionários fictícios, turnos, coberturas e cenár
 | `npm run typecheck` | TypeScript sem emitir |
 | `npm run lint` | oxlint |
 | `npm test` | testes unitários do domínio (não precisam de banco) |
+| `npm run test:audit` | auditoria pesada do motor (~1,5 min) |
 | `npm run test:db` | testes de integração, RLS e aprovação (precisam do Supabase local) |
 | `npm run test:e2e` | Playwright (precisa do Supabase local; sobe o app sozinho) |
 | `npm run build` | build de produção em `dist/` |

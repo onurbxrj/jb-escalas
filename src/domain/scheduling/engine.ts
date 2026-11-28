@@ -26,6 +26,9 @@ import type {
 } from './types'
 
 const DEFAULT_MAX_ITERATIONS = 1_500
+/** Tetos de passadas por semana: impedem que a busca gaste tempo em ganhos só de preferência. */
+const MAX_SINGLE_PASSES = 4
+const MAX_PAIR_PASSES = 2
 
 const SCORE_DEFICIT = 10_000
 const SCORE_SUNDAY = 300
@@ -211,6 +214,8 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
   const generated: Entry[] = []
   let iterations = 0
   let limitHit = false
+  /** a busca parou por teto de passadas com déficit acima do limite inferior comprovado */
+  let searchCapped = false
 
   const absenceKind = (emp: Employee, d: DateStr) =>
     ctx.absences.find((a) => a.employeeId === emp.id && a.startDate <= d && d <= a.endDate)?.kind
@@ -232,25 +237,27 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       allWork.filter((e) => e.kind === 'trabalho' && e.date === addDays(ws, -1)).map((e) => e.employeeId),
     )
 
-    const lastEntryBefore = (empId: string): Entry | undefined =>
-      allWork.find((e) => e.employeeId === empId && e.date === addDays(ws, -1))
-
-    const missingOf = (deficits: Deficit[], date: DateStr, emp: Employee, shiftId: string) =>
-      deficits
-        .filter(
-          (d) =>
-            d.date === date &&
-            d.shiftId === shiftId &&
-            d.departmentId === emp.departmentId &&
-            (d.jobRoleId === null || d.jobRoleId === emp.jobRoleId),
-        )
-        .reduce((s, d) => s + d.missing, 0)
+    // véspera da semana (último dia do histórico/semana anterior), indexada uma vez por semana
+    const eve = addDays(ws, -1)
+    const eveEntry = new Map(allWork.filter((e) => e.date === eve).map((e) => [e.employeeId, e]))
+    const lastEntryBefore = (empId: string): Entry | undefined => eveEntry.get(empId)
 
     /** Monta a semana do funcionário para um padrão de dias trabalhados. */
-    const buildWeek = (emp: Employee, pattern: number[], others: Entry[]): Entry[] | null => {
+    /** falta por dia → turno que este funcionário pode suprir (calculada uma vez por best()) */
+    const needIndex = (emp: Employee, deficits: Deficit[]) => {
+      const idx = new Map<DateStr, Map<string, number>>()
+      for (const d of deficits) {
+        if (d.departmentId !== emp.departmentId || (d.jobRoleId !== null && d.jobRoleId !== emp.jobRoleId)) continue
+        let byShift = idx.get(d.date)
+        if (!byShift) idx.set(d.date, (byShift = new Map()))
+        byShift.set(d.shiftId, (byShift.get(d.shiftId) ?? 0) + d.missing)
+      }
+      return idx
+    }
+
+    const buildWeek = (emp: Employee, pattern: number[], need: Map<DateStr, Map<string, number>>): Entry[] | null => {
       const rule = selectRule(ctx.rules, ws, emp.ruleId) as WorkRule
       const shifts = usableShifts(emp, ctx.shifts, rule)
-      const { deficits } = computeCoverage(weekCtx, others, weekRange)
       const cap = Math.min(emp.weeklyMinutes, rule.weeklyMaxMinutes)
       const out: Entry[] = []
       let minutes = 0
@@ -261,12 +268,14 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
         if (pattern.includes(i)) {
           const prevEnd =
             prev && prev.kind === 'trabalho' && prev.end !== undefined ? prev.end : undefined
+          const needToday = need.get(date)
+          const needAt = (shiftId: string) => needToday?.get(shiftId) ?? 0
           const options = shifts
             .filter((s) => minutes + s.netMinutes <= cap)
             .filter((s) => prevEnd === undefined || s.start + 1440 - prevEnd >= rule.minRestBetweenShiftsMinutes)
             .sort(
               (a, b) =>
-                missingOf(deficits, date, emp, b.id) - missingOf(deficits, date, emp, a.id) ||
+                needAt(b.id) - needAt(a.id) ||
                 Number(b.id === emp.defaultShiftId) - Number(a.id === emp.defaultShiftId) ||
                 a.start - b.start ||
                 a.id.localeCompare(b.id),
@@ -284,7 +293,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       return out
     }
 
+    const patternCache = new Map<string, number[][]>()
     const patternsFor = (emp: Employee): number[][] => {
+      const cached = patternCache.get(emp.id)
+      if (cached) return cached
       const rule = selectRule(ctx.rules, ws, emp.ruleId) as WorkRule
       const avail = weekDays
         .map((d, i) => ({ d, i }))
@@ -292,13 +304,13 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
         .map(({ i }) => i)
       const out: number[][] = []
       for (let k = Math.min(rule.workDays, avail.length); k >= 0; k--) out.push(...combinations(avail, k))
+      patternCache.set(emp.id, out)
       return out
     }
 
-    const score = (emp: Employee, pattern: number[], entries: Entry[], others: Entry[]): number => {
-      const { deficits } = computeCoverage(weekCtx, [...others, ...entries], weekRange)
-      const missing = deficits.reduce((s, d) => s + d.missing, 0)
-      let s = -missing * SCORE_DEFICIT
+    /** Parte da pontuação que não depende da cobertura (domingos, preferências, dias sem demanda). */
+    const personal = (emp: Employee, pattern: number[]): number => {
+      let s = 0
       if (pattern.includes(6)) {
         s -= SCORE_SUNDAY * (sundaysWorked.get(emp.id) ?? 0)
         if (workedPrevSunday.has(emp.id)) s -= SCORE_SUNDAY_CONSECUTIVE
@@ -311,41 +323,124 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       return s
     }
 
+    const score = (emp: Employee, pattern: number[], entries: Entry[], others: Entry[]): number => {
+      const { deficits } = computeCoverage(weekCtx, [...others, ...entries], weekRange)
+      return -deficits.reduce((sum, d) => sum + d.missing, 0) * SCORE_DEFICIT + personal(emp, pattern)
+    }
+
+    /**
+     * Pontuação EXATA e rápida para os padrões de um funcionário com os colegas fixos:
+     * a cobertura de um dia só depende das entradas daquele dia, então pré-calcula, por dia,
+     * a falta sem o funcionário e a falta com ele em cada turno. Mesmo valor que score().
+     */
+    const fastScorer = (emp: Employee, others: Entry[]) => {
+      const byDay = new Map<DateStr, Entry[]>()
+      for (const e of others) {
+        const list = byDay.get(e.date)
+        if (list) list.push(e)
+        else byDay.set(e.date, [e])
+      }
+      const missOf = (day: DateStr, list: Entry[]) =>
+        computeCoverage(weekCtx, list, { rangeStart: day, rangeEnd: day }).deficits.reduce((sum, d) => sum + d.missing, 0)
+      const without = weekDays.map((d) => missOf(d, byDay.get(d) ?? []))
+      const withShift = new Map<string, number>()
+      return (pattern: number[], entries: Entry[]): number => {
+        let missing = 0
+        for (let i = 0; i < 7; i++) {
+          const d = weekDays[i] as DateStr
+          const mine = entries[i]
+          if (!mine || mine.kind !== 'trabalho') {
+            missing += without[i] as number
+            continue
+          }
+          const k = `${i}|${mine.shiftId ?? ''}`
+          let m = withShift.get(k)
+          if (m === undefined) {
+            m = missOf(d, [...(byDay.get(d) ?? []), mine])
+            withShift.set(k, m)
+          }
+          missing += m
+        }
+        return -missing * SCORE_DEFICIT + personal(emp, pattern)
+      }
+    }
+
     /** Melhor padrão válido para o funcionário, dado o que os outros já têm. */
     const best = (emp: Employee, others: Entry[]): { entries: Entry[]; score: number } => {
-      let bestK = -1
-      let result: { entries: Entry[]; score: number; key: string } | null = null
+      // Mesmo critério de antes (mais dias trabalhados; depois maior pontuação; depois padrão em ordem),
+      // mas o validador completo só roda sob demanda, na ordem da pontuação, até o primeiro válido.
+      const othersDeficits = computeCoverage(weekCtx, others, weekRange).deficits
+      const fast = fastScorer(emp, others)
+      const need = needIndex(emp, othersDeficits)
+      const bySize = new Map<number, { entries: Entry[]; score: number; key: string }[]>()
       for (const pattern of patternsFor(emp)) {
-        if (pattern.length < bestK) break
-        const entries = buildWeek(emp, pattern, others)
+        const entries = buildWeek(emp, pattern, need)
         if (!entries) continue
-        if (validateEmployee(weekCtx, emp, entries, weekRange).length > 0) continue
-        const sc = score(emp, pattern, entries, others)
-        const key = pattern.join('')
-        if (
-          !result ||
-          pattern.length > bestK ||
-          sc > result.score ||
-          (sc === result.score && key < result.key)
-        ) {
-          if (pattern.length > bestK) bestK = pattern.length
-          result = { entries, score: sc, key }
+        const list = bySize.get(pattern.length) ?? []
+        list.push({ entries, score: fast(pattern, entries), key: pattern.join('') })
+        bySize.set(pattern.length, list)
+      }
+      for (const size of [...bySize.keys()].sort((a, b) => b - a)) {
+        const ranked = (bySize.get(size) ?? []).sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+        for (const cand of ranked) {
+          if (validateEmployee(weekCtx, emp, cand.entries, weekRange).length === 0) {
+            return { entries: cand.entries, score: cand.score }
+          }
         }
       }
-      if (result) return { entries: result.entries, score: result.score }
       const fallback = weekDays.map(
         (d): Entry => ({ employeeId: emp.id, date: d, kind: absenceKind(emp, d) ?? 'folga' }),
       )
       return { entries: fallback, score: score(emp, [], fallback, others) }
     }
 
-    // Ordem determinística: menos opções primeiro; depois quem já trabalhou mais domingos
-    // (escolhe antes e evita o domingo, garantindo o rodízio); depois nome e id.
+    const weekLowerBound = (() => {
+      let lb = 0
+      for (const d of weekDays) {
+        const wd = weekdayMon0(d)
+        const avail = (e: Employee) => !absenceKind(e, d) && !e.fixedDaysOff.includes(wd)
+        const rows = ctx.coverages.filter((c) => c.weekday === wd && c.minCount > 0)
+        const depts = new Set(rows.map((r) => r.departmentId))
+        for (const dept of depts) {
+          const dr = rows.filter((r) => r.departmentId === dept)
+          const byRow = dr.reduce((sum, r) => {
+            const elig = employees.filter((e) => avail(e) && e.departmentId === dept && (r.jobRoleId === null || e.jobRoleId === r.jobRoleId) && (e.allowedShiftIds.length === 0 || e.allowedShiftIds.includes(r.shiftId))).length
+            return sum + Math.max(0, r.minCount - elig)
+          }, 0)
+          const byDept = dr.reduce((sum, r) => sum + r.minCount, 0) - employees.filter((e) => avail(e) && e.departmentId === dept).length
+          lb += Math.max(byRow, byDept, 0)
+        }
+      }
+      // capacidade semanal por setor: ninguém passa de min(dias da regra, dias disponíveis, jornada ÷ menor turno)
+      let weekLb = 0
+      for (const dept of new Set(ctx.coverages.map((c) => c.departmentId))) {
+        const need = ctx.coverages.filter((c) => c.departmentId === dept).reduce((sum, c) => sum + c.minCount, 0)
+        const cap = employees
+          .filter((e) => e.departmentId === dept)
+          .reduce((sum, e) => {
+            const rule = selectRule(ctx.rules, ws, e.ruleId) as WorkRule
+            const shifts = usableShifts(e, ctx.shifts, rule)
+            if (shifts.length === 0) return sum
+            const minNet = Math.min(...shifts.map((x) => x.netMinutes))
+            const byHours = Math.floor(Math.min(e.weeklyMinutes, rule.weeklyMaxMinutes) / minNet)
+            const availDays = weekDays.filter((d, i) => !absenceKind(e, d) && !e.fixedDaysOff.includes(i)).length
+            return sum + Math.min(rule.workDays, availDays, byHours)
+          }, 0)
+        weekLb += Math.max(0, need - cap)
+      }
+      return Math.max(lb, weekLb)
+    })()
+    const atLowerBound = () =>
+      computeCoverage(weekCtx, [...current.values()].flatMap((v) => v.entries), weekRange).deficits.reduce((sum, d) => sum + d.missing, 0) <= weekLowerBound
+
+    // Ordem determinística: menos opções primeiro; depois quem trabalhou MENOS domingos escolhe antes.
+    // Quem escolhe primeiro vê o domingo descoberto e o assume (cobertura pesa mais que preferência);
+    // assim, quem trabalhou o domingo anterior escolhe por último, com o domingo já coberto, e folga.
     const order = [...employees].sort(
       (a, b) =>
         patternsFor(a).length - patternsFor(b).length ||
-        Number(workedPrevSunday.has(b.id)) - Number(workedPrevSunday.has(a.id)) ||
-        (sundaysWorked.get(b.id) ?? 0) - (sundaysWorked.get(a.id) ?? 0) ||
+        Number(workedPrevSunday.has(a.id)) - Number(workedPrevSunday.has(b.id)) ||
+        (sundaysWorked.get(a.id) ?? 0) - (sundaysWorked.get(b.id) ?? 0) ||
         byNameId(a, b),
     )
     const current = new Map<string, { entries: Entry[]; score: number }>()
@@ -356,8 +451,14 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
 
     // Busca local limitada: reotimiza cada funcionário contra os demais até convergir.
     let converged = false
+    if (atLowerBound()) converged = true // cobertura já é a melhor possível nesta semana
+    let singlePasses = 0
     while (!converged) {
       converged = true
+      if (++singlePasses > MAX_SINGLE_PASSES) {
+        if (!atLowerBound()) searchCapped = true
+        break
+      }
       for (const emp of order) {
         if (iterations >= maxIterations) {
           limitHit = true
@@ -389,9 +490,15 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     const allEntries = () => [...current.values()].flatMap((v) => v.entries)
     const missingNow = () =>
       computeCoverage(weekCtx, allEntries(), weekRange).deficits.reduce((sum, d) => sum + d.missing, 0)
-    let pairImproved = !limitHit && missingNow() > 0
+    let pairImproved = !limitHit && missingNow() > weekLowerBound
+    let pairPasses = 0
     while (pairImproved && !limitHit) {
+      if (++pairPasses > MAX_PAIR_PASSES) {
+        if (missingNow() > weekLowerBound) searchCapped = true
+        break
+      }
       pairImproved = false
+      const deficitDepts = new Set(computeCoverage(weekCtx, allEntries(), weekRange).deficits.map((d) => d.departmentId))
       pairs: for (let i = 0; i < order.length; i++) {
         for (let j = i + 1; j < order.length; j++) {
           if (iterations >= maxIterations) {
@@ -401,6 +508,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
           iterations++
           const a = order[i] as Employee
           const b = order[j] as Employee
+          if (!deficitDepts.has(a.departmentId) && !deficitDepts.has(b.departmentId)) continue
           const ca = current.get(a.id)
           const cb = current.get(b.id)
           if (!ca || !cb) continue
@@ -424,11 +532,11 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
             current.set(bestPair.x.id, { entries: bestPair.ex, score: 0 })
             current.set(bestPair.y.id, { entries: bestPair.ey, score: 0 })
             pairImproved = true
-            if (missingNow() === 0) break pairs
+            if (missingNow() <= weekLowerBound) break pairs
           }
         }
       }
-      if (missingNow() === 0) break
+      if (missingNow() <= weekLowerBound) break
     }
 
     for (const emp of order) generated.push(...(current.get(emp.id)?.entries ?? []))
@@ -448,7 +556,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
   } else if (proof.length > 0) {
     status = 'inviavel_comprovado'
     diagnostics.push(...proof)
-  } else if (limitHit) {
+  } else if (limitHit || searchCapped) {
     status = 'nao_encontrada_no_limite'
     diagnostics.push(
       'A busca atingiu o limite de execução antes de encontrar uma escala que cubra todas as necessidades. Isso não prova que a solução não exista.',

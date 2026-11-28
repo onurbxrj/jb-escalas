@@ -16,12 +16,30 @@ function fromUTC(ms: number): DateStr {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
 }
 
+// Memoização: funções puras chamadas milhares de vezes pelo motor sobre poucas datas distintas.
+const addCache = new Map<string, DateStr>()
+const wdCache = new Map<DateStr, number>()
+const CACHE_LIMIT = 50_000
+
 export function addDays(d: DateStr, n: number): DateStr {
-  return fromUTC(toUTC(d) + n * DAY_MS)
+  const k = d + '|' + n
+  let r = addCache.get(k)
+  if (r === undefined) {
+    r = fromUTC(toUTC(d) + n * DAY_MS)
+    if (addCache.size > CACHE_LIMIT) addCache.clear()
+    addCache.set(k, r)
+  }
+  return r
 }
 
 export function weekdayMon0(d: DateStr): number {
-  return (new Date(toUTC(d)).getUTCDay() + 6) % 7
+  let r = wdCache.get(d)
+  if (r === undefined) {
+    r = (new Date(toUTC(d)).getUTCDay() + 6) % 7
+    if (wdCache.size > CACHE_LIMIT) wdCache.clear()
+    wdCache.set(d, r)
+  }
+  return r
 }
 
 export const isSunday = (d: DateStr) => weekdayMon0(d) === 6

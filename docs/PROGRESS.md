@@ -9,14 +9,15 @@
 - App: login/recuperação/redefinição de senha, rotas protegidas, lojas (horário por dia), setores/funções, funcionários (ausências, transferência, inativação), turnos, cobertura (duplicar dia), simulador, assistente de geração em 5 etapas, grade semanal/mensal, edição manual com revalidação imediata, troca de dia entre funcionários, aprovação, nova versão, histórico, impressão A4 paisagem, copiar resumo, painel, configurações (regras, setores, funções, usuários).
 
 ## Auditoria
-Ver `docs/AUDITORIA.md`: 14 defeitos corrigidos (2 de gravidade alta em segurança/dados, 1 crash do motor) e lacunas remanescentes listadas.
+Ver `docs/AUDITORIA.md`: 14 defeitos corrigidos na auditoria geral e 4 na auditoria profunda do motor (2 de gravidade alta em segurança/dados, 1 crash do motor) e lacunas remanescentes listadas.
 
 ## Verificações executadas (2026-11-28, após a auditoria)
 | Comando | Resultado |
 |---|---|
 | `npm run typecheck` | sem erros |
 | `npm run lint` (oxlint) | 0 erros; avisos de regras do React Compiler (não impeditivos) |
-| `npm test` | 64/64 |
+| `npm test` | 73/73 |
+| `npm run test:audit` (motor: 160 aleatórios, 160 plantados, 120 força bruta) | 5/5 |
 | `npm run test:db` (Supabase local) | 17/17 |
 | `npm run test:e2e` (Playwright, Chromium) | 8/8 |
 | `npm run build` | OK (aviso: bundle de ~740 kB, sem code-splitting) |

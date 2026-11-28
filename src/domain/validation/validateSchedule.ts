@@ -1,6 +1,7 @@
 import { addDays, eachDay, isSunday, weekdayMon0, WEEKDAY_LABELS } from '../calculations/dates'
 import type { DateStr } from '../calculations/dates'
 import type {
+  Coverage,
   Deficit,
   Employee,
   Entry,
@@ -82,7 +83,7 @@ export function validateEmployee(
   const out: Violation[] = []
   const shiftById = new Map(ctx.shifts.map((s) => [s.id, s]))
   const byDate = new Map<DateStr, Entry>()
-  for (const h of ctx.history) if (h.employeeId === emp.id) byDate.set(h.date, h)
+  for (const h of historyOf(ctx.history, emp.id)) byDate.set(h.date, h)
   const seen = new Set<DateStr>()
   for (const e of entries) {
     if (seen.has(e.date)) {
@@ -178,15 +179,20 @@ export function validateEmployee(
   const first = histDates[0]
   if (first) {
     let run = 0
+    let reported = false
     for (const d of eachDay(first < range.rangeStart ? first : range.rangeStart, range.rangeEnd)) {
       if (isWork(d)) {
         run++
         const rule = selectRule(ctx.rules, d, emp.ruleId)
-        if (rule && run === rule.maxConsecutiveDays + 1 && d >= range.rangeStart) {
+        // ">" e não "=== max+1": se o histórico já ultrapassou o limite (ex.: regra ficou mais rígida),
+        // o primeiro dia trabalhado do período prolonga a sequência e também é violação.
+        if (rule && run > rule.maxConsecutiveDays && d >= range.rangeStart && !reported) {
+          reported = true
           out.push({ code: 'CONSECUTIVOS', employeeId: emp.id, date: d, message: `${emp.name} passa de ${rule.maxConsecutiveDays} dias seguidos de trabalho em ${fmt(d)}.` })
         }
       } else {
         run = 0
+        reported = false
       }
     }
   }
@@ -221,6 +227,40 @@ export function validateEmployee(
   return out
 }
 
+// caches por identidade do array (o motor chama estas funções milhares de vezes com os mesmos dados)
+const rowsCache = new WeakMap<Coverage[], Coverage[][]>()
+function sortedRowsByWeekday(coverages: Coverage[]): Coverage[][] {
+  const hit = rowsCache.get(coverages)
+  if (hit) return hit
+  const sorted = [...coverages]
+    .filter((c) => c.minCount > 0)
+    .sort(
+      (a, b) =>
+        Number(b.jobRoleId !== null) - Number(a.jobRoleId !== null) ||
+        a.departmentId.localeCompare(b.departmentId) ||
+        a.shiftId.localeCompare(b.shiftId) ||
+        (a.jobRoleId ?? '').localeCompare(b.jobRoleId ?? ''),
+    )
+  const out = [0, 1, 2, 3, 4, 5, 6].map((wd) => sorted.filter((c) => c.weekday === wd))
+  rowsCache.set(coverages, out)
+  return out
+}
+
+const historyCache = new WeakMap<Entry[], Map<string, Entry[]>>()
+function historyOf(history: Entry[], employeeId: string): Entry[] {
+  let byEmp = historyCache.get(history)
+  if (!byEmp) {
+    byEmp = new Map()
+    for (const h of history) {
+      const list = byEmp.get(h.employeeId)
+      if (list) list.push(h)
+      else byEmp.set(h.employeeId, [h])
+    }
+    historyCache.set(history, byEmp)
+  }
+  return byEmp.get(employeeId) ?? []
+}
+
 /** Cobertura: cada funcionário preenche no máximo um posto; postos por função são atendidos primeiro. */
 export function computeCoverage(
   ctx: ScheduleContext,
@@ -230,21 +270,21 @@ export function computeCoverage(
   const empById = new Map(ctx.employees.map((e) => [e.id, e]))
   const cells: CoverageCell[] = []
   const deficits: Deficit[] = []
-  const rows = [...ctx.coverages].sort(
-    (a, b) =>
-      Number(b.jobRoleId !== null) - Number(a.jobRoleId !== null) ||
-      a.departmentId.localeCompare(b.departmentId) ||
-      a.shiftId.localeCompare(b.shiftId) ||
-      (a.jobRoleId ?? '').localeCompare(b.jobRoleId ?? ''),
-  )
+  const rowsByWeekday = sortedRowsByWeekday(ctx.coverages)
+  // (2) índice por data: evita varrer todas as entradas a cada dia
+  const workingByDate = new Map<DateStr, Entry[]>()
+  for (const e of entries) {
+    if (e.kind !== 'trabalho' || !empById.has(e.employeeId)) continue
+    const list = workingByDate.get(e.date)
+    if (list) list.push(e)
+    else workingByDate.set(e.date, [e])
+  }
   for (const date of eachDay(range.rangeStart, range.rangeEnd)) {
     const wd = weekdayMon0(date)
-    const working = entries
-      .filter((e) => e.date === date && e.kind === 'trabalho' && empById.has(e.employeeId))
+    const working = [...(workingByDate.get(date) ?? [])]
       .sort((a, b) => a.employeeId.localeCompare(b.employeeId))
     const used = new Set<string>()
-    for (const row of rows) {
-      if (row.weekday !== wd || row.minCount <= 0) continue
+    for (const row of rowsByWeekday[wd] ?? []) {
       const matches = working.filter((e) => {
         const emp = empById.get(e.employeeId)
         return (

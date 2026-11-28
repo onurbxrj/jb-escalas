@@ -35,3 +35,35 @@ Data: 2026-11-28. Método: leitura do código contra os requisitos, testes que r
 6. Regras trabalhistas continuam **demonstrativas e não validadas** (decisão jurídica fora do código).
 7. Telas sem e2e próprio: painel (além da carga), configurações de setores/funções/usuários, transferência pela UI, recuperação de senha por e-mail, remoção de ausência.
 8. Impressão: conteúdo e mídia `print` verificados por teste; a aparência final no papel/PDF não foi inspecionada visualmente.
+
+---
+
+# Auditoria profunda do motor 5x2 (2026-11-28)
+
+## Método
+- **Oráculo independente** (`src/domain/scheduling/audit/oracle.ts`): reimplementa do zero as regras obrigatórias (uma entrada por pessoa/dia, ausências, folga fixa, turno permitido, jornada diária, intervalo, dias e horas por semana, descanso entre jornadas com histórico, dias consecutivos com histórico, rodízio de domingos) e recalcula a cobertura. Não reutiliza o validador do motor.
+- **160 cenários aleatórios** com semente fixa: 2–14 pessoas, 1–2 setores, 1–4 turnos (inclui turno 12h–21h para forçar o descanso de 11h), jornadas de 20h a 44h, folgas fixas, preferências, férias/afastamento/indisponibilidade cruzando semanas, inativos, histórico "pesado", regras variadas (descanso 11h/13h, domingo 1 a cada 2/3/4, máx. 5/6 dias seguidos, folgas consecutivas), 1 a 5 semanas.
+- **Solução plantada** (80 normais + 80 difíceis, com folga fixa sáb+dom e domingo 1 a cada 2): constrói uma escala válida e define a cobertura a partir dela, então sabidamente existe solução.
+- **Força bruta** (120 casos pequenos): enumera todas as escalas possíveis e compara a cobertura ótima com a do motor.
+- **Perfil de CPU** do pior cenário.
+
+## Defeitos encontrados e corrigidos
+| # | Gravidade | Defeito | Correção | Teste |
+|---|---|---|---|---|
+| M1 | Alta (regra obrigatória) | Dias consecutivos: se o histórico já ultrapassava o limite (ex.: regra ficou mais rígida), trabalhar no 1º dia do novo período não era detectado (só alarmava em exatamente limite+1). 10 de 160 cenários geraram 7 dias seguidos. | Detecta `run > limite`, uma vez por sequência. | unitário + oráculo |
+| M2 | Alta (qualidade) | Rodízio de domingos: a ordem do guloso fazia quem trabalhou o domingo anterior escolher primeiro e pegar o domingo descoberto de novo. Escala sabidamente viável (metade da equipe com folga fixa no fim de semana) saía com déficit. | Quem trabalhou menos domingos escolhe primeiro; quem trabalhou o anterior, por último. Agora viável sem busca local. | unitário |
+| M3 | Alta (desempenho) | Pior caso de 18,8 s na thread da página. 45% do tempo em conversão de datas (`addDays` dentro de `find` por elemento), recálculo da cobertura da semana inteira a cada padrão e busca local insistindo em déficit inevitável. | Índice da véspera; pontuação exata por dia/turno; índice de falta por dia→turno; validação sob demanda na ordem da pontuação; cache de linhas de cobertura, histórico e datas; limite inferior do déficit (diário e semanal) para parar a busca; teto de passadas. Mesmo número de iterações. | auditoria (tempo) |
+| M4 | Média (UX) | Geração travava a tela. | Motor roda em Web Worker (`runEngine`), com fallback síncrono. | e2e |
+
+Resultado: soma dos 160 cenários de **157 s → 14 s**; pior caso **18,8 s → 1,6 s**.
+
+## Resultado final da auditoria (`npm run test:audit`)
+- Aleatórios: **0 violações** de regra obrigatória; déficit e status coerentes; saída determinística.
+- Plantados: **80/80** e **80/80 (difíceis)** com cobertura total; nunca "inviável" quando existe solução.
+- Força bruta: **120/120** com a cobertura ótima.
+
+## Limites que permanecem
+- Heurística: não garante o ótimo em instâncias grandes; nunca declara inviabilidade sem prova agregada. Quando para no teto de passadas com déficit acima do limite inferior comprovado, o status é `nao_encontrada_no_limite`.
+- A força bruta cobre 1 semana, 1 turno, até 4 pessoas; os casos plantados cobrem o resto, mas não provam otimalidade.
+- A família "plantados difíceis" foi criada depois da correção M2; quem detectou M2 foi o teste direcionado.
+- Caches por identidade de array (`WeakMap`): quem chamar o validador mutando arrays no lugar teria resultado desatualizado. O app sempre cria arrays novos.

@@ -6,5 +6,6 @@ App interno (Grupo JB Pescados) para gerar escalas 5x2. Stack: Vite + React 19 +
 - Regras trabalhistas são parâmetros com vigência; demonstrativas até validação do RH. Nunca flexibilizar hard constraints silenciosamente.
 - Nunca expor service_role no front. RLS em tudo. Seed só em dev.
 - Fora do MVP: ver docs/PRD.md.
-- Comandos: `npm run dev|typecheck|lint|test|test:db|test:e2e|build`, `npx supabase start|db reset`. No Windows rode vitest/playwright pelo PowerShell (D: maiúsculo).
+- Comandos: `npm run dev|typecheck|lint|test|test:db|test:audit|test:e2e|build`, `npx supabase start|db reset`. No Windows rode vitest/playwright pelo PowerShell (D: maiúsculo).
 - Atualizar TASKS.md e PROGRESS.md ao fim de cada fase. UI e mensagens em português.
+- Ao mexer no motor (src/domain/scheduling), rode `npm run test:audit`: oráculo independente + cenários plantados + força bruta.

@@ -4,11 +4,11 @@ import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Se
 import { simulate5x2 } from '@/domain/calculations/simulator'
 import { WEEKDAY_LABELS, diffDays, expandToFullWeeks } from '@/domain/calculations/dates'
 import { dmy } from '@/domain/scheduling/documents'
-import { generateSchedule } from '@/domain/scheduling/engine'
 import type { GenerationResult } from '@/domain/scheduling/types'
 import { validateSchedule } from '@/domain/validation/validateSchedule'
 import { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
+import { runEngine } from '@/services/runEngine'
 import { buildGenerationInput, saveGeneratedDraft } from '@/services/schedules'
 import type { LoadedInput } from '@/services/schedules'
 import { DiagnosticsPanel, GENERATION_LABEL, ScheduleViewer } from './ScheduleParts'
@@ -70,14 +70,18 @@ export function NewSchedulePage() {
     [input, perDay],
   )
 
-  function generate() {
+  async function generate() {
     if (!input) return
     setBusy(true)
-    setTimeout(() => {
-      setResult(generateSchedule(input))
+    setError(null)
+    try {
+      setResult(await runEngine(input))
       setStep(4)
+    } catch (e) {
+      setError(friendlyError(e))
+    } finally {
       setBusy(false)
-    }, 30)
+    }
   }
 
   const gridEmployees = (input?.employees ?? []).filter((e) => e.active).map((e) => ({ id: e.id, name: e.name, department: dept(e.departmentId) }))
@@ -204,7 +208,7 @@ export function NewSchedulePage() {
       {step === 3 && (
         <Card className="space-y-3 text-center">
           <p className="text-sm text-muted">O algoritmo é determinístico: as mesmas informações geram sempre a mesma escala. Nenhuma regra obrigatória é flexibilizada.</p>
-          <Button variant="primary" className="px-8 py-3 text-base" loading={busy} onClick={generate}>GERAR ESCALA</Button>
+          <Button variant="primary" className="px-8 py-3 text-base" loading={busy} onClick={() => void generate()}>GERAR ESCALA</Button>
           <div><Button onClick={() => setStep(2)}>Voltar</Button></div>
         </Card>
       )}

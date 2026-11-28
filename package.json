@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "db:start": "supabase start",
     "db:reset": "supabase db reset",
-    "test:db": "vitest run --config vitest.db.config.ts"
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "test:audit": "vitest run --config vitest.audit.config.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

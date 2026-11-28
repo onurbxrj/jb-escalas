@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eachDay, isSunday, weekdayMon0 } from '../calculations/dates'
+import { addDays, eachDay, isSunday, weekdayMon0 } from '../calculations/dates'
 import { validateSchedule } from '../validation/validateSchedule'
 import { generateSchedule } from './engine'
 import {
@@ -10,6 +10,7 @@ import {
   makeContext,
   makeEmployee,
   makeRule,
+  makeShift,
   makeTeam,
   work,
 } from './fixtures'
@@ -257,5 +258,91 @@ describe('robustez do motor (auditoria)', () => {
       }),
     )
     expect(r.diagnostics.join(' ')).toMatch(/inativo ou inexistente/)
+  })
+})
+
+describe('auditoria direcionada do motor', () => {
+  const sundays = (r: ReturnType<typeof generateSchedule>, id: string) =>
+    eachDay(r.rangeStart, r.rangeEnd).filter(isSunday).map((d) => worked(r.entries, id).some((x) => x.date === d))
+
+  it('domingos em 8 semanas: nunca 3 seguidos e distribuição equilibrada (diferença ≤ 2)', () => {
+    const team = makeTeam(10)
+    const r = generateSchedule(base({ employees: team, coverages: everyDay('abertura', 5), periodStart: '2026-03-02', periodEnd: '2026-04-26' }))
+    expect(r.status).toBe('viavel')
+    const counts = team.map((e) => sundays(r, e.id).filter(Boolean).length)
+    for (const e of team) {
+      const f = sundays(r, e.id)
+      for (let i = 0; i + 2 < f.length; i++) expect(f[i] && f[i + 1] && f[i + 2]).toBe(false)
+    }
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(2)
+  })
+
+  it('férias atravessando a virada de semana: dias de férias marcados, restante respeita 5x2', () => {
+    const r = generateSchedule(
+      base({
+        employees: makeTeam(9),
+        coverages: everyDay('abertura', 4),
+        periodStart: '2026-03-02',
+        periodEnd: '2026-03-15',
+        absences: [{ employeeId: 'f01', kind: 'ferias', startDate: '2026-03-06', endDate: '2026-03-10' }],
+      }),
+    )
+    const mine = r.entries.filter((e) => e.employeeId === 'f01')
+    for (const d of eachDay('2026-03-06', '2026-03-10')) expect(mine.find((e) => e.date === d)?.kind).toBe('ferias')
+    expect(worked(r.entries, 'f01').filter((e) => e.date <= '2026-03-08').length).toBeLessThanOrEqual(4) // seg–qui
+    expect(r.conflicts).toEqual([])
+    expect(r.status).toBe('viavel')
+  })
+
+  it('jornada parcial de 30h: no máximo 3 turnos de 8h24 por semana, em todas as semanas', () => {
+    const team = [...makeTeam(8), makeEmployee('parcial', { weeklyMinutes: 1800 })]
+    const r = generateSchedule(base({ employees: team, coverages: everyDay('abertura', 5), periodStart: '2026-03-02', periodEnd: '2026-03-22' }))
+    for (const ws of ['2026-03-02', '2026-03-09', '2026-03-16']) {
+      const wk = worked(r.entries, 'parcial').filter((e) => e.date >= ws && e.date <= addDays(ws, 6))
+      expect(wk.length).toBeLessThanOrEqual(3)
+    }
+    expect(r.conflicts).toEqual([])
+  })
+
+  it('insuficiência em um setor não sacrifica o outro: caixa inviável, peixaria coberta', () => {
+    const team = [...makeTeam(8), makeEmployee('cx1', { departmentId: 'caixa', jobRoleId: 'caixa' })]
+    const r = generateSchedule(base({ employees: team, coverages: [...everyDay('abertura', 4), ...everyDay('abertura', 2, 'caixa')] }))
+    expect(r.status).toBe('inviavel_comprovado')
+    expect(r.deficits.every((d) => d.departmentId === 'caixa')).toBe(true)
+    expect(r.deficits.reduce((s, d) => s + d.missing, 0)).toBe(14 - 5) // 2/dia × 7 − 5 dias da única pessoa
+    expect(r.diagnostics.join(' ')).toMatch(/Faltam funcionários/)
+  })
+
+  it('folgas fixas no fim de semana para metade da equipe: sábado/domingo cobertos pela outra metade sem violar o rodízio', () => {
+    const team = makeTeam(10).map((e, i) => (i < 5 ? { ...e, fixedDaysOff: [5, 6] } : e))
+    const r = generateSchedule(base({ employees: team, coverages: [...[0, 1, 2, 3, 4].map((weekday) => ({ weekday, departmentId: 'peixaria', jobRoleId: null, shiftId: 'abertura', minCount: 5 })), { weekday: 5, departmentId: 'peixaria', jobRoleId: null, shiftId: 'abertura', minCount: 3 }, { weekday: 6, departmentId: 'peixaria', jobRoleId: null, shiftId: 'abertura', minCount: 3 }], periodStart: '2026-03-02', periodEnd: '2026-03-29' }))
+    expect(r.conflicts).toEqual([])
+    for (const e of team.slice(0, 5)) expect(worked(r.entries, e.id).some((x) => [5, 6].includes(weekdayMon0(x.date)))).toBe(false)
+    expect(r.status).toBe('viavel')
+  })
+
+  it('troca de regra no meio do período (vigência): a semana nova respeita o novo teto semanal', () => {
+    const old = makeRule({ id: 'antiga', validTo: '2026-03-08' })
+    const nova = makeRule({ id: 'nova', validFrom: '2026-03-09', weeklyMaxMinutes: 2100 }) // 4 turnos de 8h24 = 2016
+    const r = generateSchedule(base({ employees: makeTeam(9), rules: [old, nova], coverages: everyDay('abertura', 4), periodStart: '2026-03-02', periodEnd: '2026-03-15' }))
+    expect(r.conflicts).toEqual([])
+    for (const e of makeTeam(9)) {
+      expect(worked(r.entries, e.id).filter((x) => x.date >= '2026-03-09').length).toBeLessThanOrEqual(4)
+    }
+  })
+
+  it('descanso de 11h com turno tardio (12h–21h): nunca abre às 07h no dia seguinte', () => {
+    const tarde = makeShift('tarde', '12:00', '21:00')
+    const r = generateSchedule(base({ employees: makeTeam(10), shifts: [SHIFT_OPEN, tarde], coverages: [...everyDay('abertura', 3), ...everyDay('tarde', 3)], periodStart: '2026-03-02', periodEnd: '2026-03-15' }))
+    const byEmpDate = new Map(r.entries.map((e) => [`${e.employeeId}|${e.date}`, e]))
+    let lateShifts = 0
+    for (const e of r.entries) {
+      if (e.kind !== 'trabalho' || e.shiftId !== 'tarde') continue
+      lateShifts++
+      const nxt = byEmpDate.get(`${e.employeeId}|${addDays(e.date, 1)}`)
+      expect(nxt?.kind === 'trabalho' && nxt.shiftId === 'abertura').toBe(false)
+    }
+    expect(lateShifts).toBeGreaterThan(0) // o cenário de fato exercita a transição tarde → dia seguinte
+    expect(r.conflicts).toEqual([])
   })
 })
