@@ -12,6 +12,45 @@ import type {
   WorkRule,
 } from '../scheduling/types'
 
+/** O turno termina dentro do horário da loja? (dia sem horário cadastrado não é verificado) */
+export function fitsStoreHours(ctx: ScheduleContext, weekday: number, end: number): boolean {
+  const h = ctx.storeHours?.find((x) => x.weekday === weekday)
+  return !h || (h.isOpen && (h.close === null || end <= h.close))
+}
+
+/** Avisos (não bloqueiam): dia aberto sem cobertura ou sem equipe e turno além do horário da loja. */
+function storeWarnings(ctx: ScheduleContext, entries: Entry[], range: DateRange): Warning[] {
+  const out: Warning[] = []
+  const hours = ctx.storeHours ?? []
+  if (hours.length === 0) return out
+  const isOpen = (wd: number) => hours.some((h) => h.weekday === wd && h.isOpen)
+  const shiftById = new Map(ctx.shifts.map((s) => [s.id, s]))
+  const working = entries.filter((e) => e.kind === 'trabalho')
+  for (const wd of [0, 1, 2, 3, 4, 5, 6]) {
+    if (isOpen(wd) && !ctx.coverages.some((c) => c.weekday === wd && c.minCount > 0)) {
+      out.push({ code: 'DIA_SEM_COBERTURA', message: `A loja abre (${WEEKDAY_LABELS[wd]}), mas não há cobertura mínima nesse dia: o gerador pode deixar todos de folga.` })
+    }
+  }
+  for (const date of eachDay(range.rangeStart, range.rangeEnd)) {
+    const wd = weekdayMon0(date)
+    const today = working.filter((e) => e.date === date)
+    if (isOpen(wd) && today.length === 0) {
+      out.push({ code: 'LOJA_SEM_EQUIPE', date, message: `A loja abre em ${dm(date)} (${WEEKDAY_LABELS[wd]}) e ninguém está escalado.` })
+    }
+    const late = new Set(
+      today.flatMap((e) => {
+        const ef = effective(e, shiftById)
+        return ef && !fitsStoreHours(ctx, wd, ef.end) ? [(e.shiftId && shiftById.get(e.shiftId)?.name) || 'horário manual'] : []
+      }),
+    )
+    for (const name of [...late].sort()) {
+      const closed = !isOpen(wd)
+      out.push({ code: 'FORA_DO_HORARIO', date, message: `Em ${dm(date)} (${WEEKDAY_LABELS[wd]}) o turno ${name} ${closed ? 'está escalado com a loja fechada' : 'termina depois do fechamento da loja'}.` })
+    }
+  }
+  return out
+}
+
 export interface DateRange {
   rangeStart: DateStr
   rangeEnd: DateStr
@@ -353,6 +392,7 @@ export function validateSchedule(
       message: 'Há regras trabalhistas ainda não validadas pelo RH. A escala não poderá ser aprovada oficialmente.',
     })
   }
+  warnings.push(...storeWarnings(ctx, entries, range))
   const { cells, deficits } = computeCoverage(ctx, entries, range)
   return { conflicts, deficits, warnings, coverage: cells, hoursByEmployee }
 }

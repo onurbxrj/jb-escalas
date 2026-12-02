@@ -14,6 +14,11 @@ export const GENERATION_LABEL: Record<GenerationStatus, { label: string; tone: T
   config_invalida: { label: 'Configuração insuficiente ou inválida', tone: 'danger' },
 }
 
+/** Sem cobertura cadastrada nada pode faltar: o selo não pode dizer que ela foi atendida. */
+export function generationBadge(status: GenerationStatus, hasCoverage: boolean): { label: string; tone: Tone } {
+  return status === 'viavel' && !hasCoverage ? { label: 'Viável — sem cobertura mínima cadastrada', tone: 'warn' } : GENERATION_LABEL[status]
+}
+
 export function DiagnosticsPanel({
   conflicts,
   deficits,

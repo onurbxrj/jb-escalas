@@ -346,3 +346,77 @@ describe('auditoria direcionada do motor', () => {
     expect(r.conflicts).toEqual([])
   })
 })
+
+describe('horário da loja, turnos descartados e domingos (caso VK)', () => {
+  const P1 = makeShift('1º PERIODO', '07:00', '16:24', 60)
+  const P2 = makeShift('2º PERIODO', '10:00', '20:45', 141)
+  const DOM = makeShift('DOMINGO', '07:00', '13:45', 60)
+  const hours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, isOpen: true, close: weekday === 6 ? 825 : 1245 }))
+  const vk = (id: string, off: number, shift: string) =>
+    makeEmployee(id, { weeklyMinutes: 2520, fixedDaysOff: [off], defaultShiftId: shift })
+  const team = [vk('a', 1, P1.id), vk('b', 0, P1.id), vk('c', 3, P2.id)]
+  const need = (weekdays: number[], shiftId: string) =>
+    weekdays.map((weekday) => ({ weekday, departmentId: 'peixaria', jobRoleId: null, shiftId, minCount: 1 }))
+  const weekdays = [0, 1, 2, 3, 4, 5]
+  const base = {
+    employees: team,
+    shifts: [P1, P2, DOM],
+    rules: [makeRule({ weeklyMaxMinutes: 2520 })],
+    absences: [],
+    coverages: [...need(weekdays, P1.id), ...need(weekdays, P2.id), ...need([6], DOM.id)],
+    history: [],
+    storeHours: hours,
+    periodStart: '2026-12-07',
+    periodEnd: '2026-12-13',
+  }
+  const codes = (r: { warnings: { code: string }[] }) => r.warnings.map((w) => w.code)
+
+  it('avisa qual turno foi descartado pela regra e por quê', () => {
+    const r = generateSchedule({ ...base, coverages: [], rules: [makeRule({ weeklyMaxMinutes: 2520, minBreakMinutes: 120 })] })
+    const w = r.warnings.filter((x) => x.code === 'TURNO_DESCARTADO').map((x) => x.message)
+    expect(w).toHaveLength(2)
+    expect(w[0]).toContain('1º PERIODO')
+    expect(w[0]).toContain('intervalo de 60 min')
+    expect(w[0]).toContain('120 min')
+  })
+
+  it('avisa quando a loja abre num dia sem cobertura e quando ninguém foi escalado', () => {
+    const r = generateSchedule({ ...base, coverages: base.coverages.filter((c) => c.weekday !== 6) })
+    expect(r.entries.some((e) => e.date === '2026-12-13' && e.kind === 'trabalho')).toBe(false)
+    expect(r.warnings.find((w) => w.code === 'DIA_SEM_COBERTURA')?.message).toContain('Domingo')
+    expect(r.warnings.find((w) => w.code === 'LOJA_SEM_EQUIPE')?.date).toBe('2026-12-13')
+  })
+
+  it('dia em que a loja fecha não gera aviso', () => {
+    const closed = hours.map((h) => (h.weekday === 6 ? { ...h, isOpen: false } : h))
+    const r = generateSchedule({ ...base, storeHours: closed, coverages: base.coverages.filter((c) => c.weekday !== 6) })
+    expect(codes(r)).not.toContain('DIA_SEM_COBERTURA')
+    expect(codes(r)).not.toContain('LOJA_SEM_EQUIPE')
+  })
+
+  it('não escolhe por conta própria turno que termina depois do fechamento', () => {
+    // quarta a loja fecha 13:45 e não há turno que caiba: ninguém é escalado nesse dia
+    const early = hours.map((h) => (h.weekday === 2 ? { ...h, close: 825 } : h))
+    const r = generateSchedule({ ...base, shifts: [P1, P2], storeHours: early, coverages: [] })
+    expect(r.entries.some((e) => e.date === '2026-12-09' && e.kind === 'trabalho')).toBe(false)
+  })
+
+  it('usa o turno além do fechamento só quando a cobertura pede, com aviso', () => {
+    const r = generateSchedule({ ...base, shifts: [P1, P2], coverages: need([6], P1.id) })
+    expect(r.status).toBe('viavel')
+    const w = r.warnings.find((x) => x.code === 'FORA_DO_HORARIO')
+    expect(w?.date).toBe('2026-12-13')
+    expect(w?.message).toContain('1º PERIODO')
+  })
+
+  it('divide os domingos: todos trabalham e ninguém repete em semanas seguidas', () => {
+    const r = generateSchedule({ ...base, periodEnd: '2027-01-03' })
+    expect(r.status).toBe('viavel')
+    const sundays = ['2026-12-13', '2026-12-20', '2026-12-27', '2027-01-03'].map((d) =>
+      r.entries.filter((e) => e.date === d && e.kind === 'trabalho').map((e) => e.employeeId),
+    )
+    expect(sundays.map((l) => l.length)).toEqual([1, 1, 1, 1]) // ninguém além do necessário
+    expect(new Set(sundays.flat()).size).toBe(3)
+    for (let i = 1; i < sundays.length; i++) expect(sundays[i]).not.toEqual(sundays[i - 1])
+  })
+})

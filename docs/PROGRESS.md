@@ -42,6 +42,9 @@ Exclusão lógica de turnos e escalas (migration 7, testes de banco e e2e), pág
 ## Estabilidade da exportação (2026-12-02)
 A prévia do PDF recarregava a cada render e deixava workers abertos (102 vivos após 50 trocas de modelo); sob carga, a tela parecia vazia. Corrigido com callback estável e cancelamento antes de abrir o documento; o e2e agora confere que só resta 1 worker. Porta local padrão dos testes, do `.env.example` e do cliente passou de 54321 para 56321. Verificado: typecheck, lint, `npm test`, `test:db`, `test:e2e`, `test:visual` e `build`.
 
+## Avisos do gerador e rodízio de domingos (2026-12-02)
+Turno descartado, horário da loja, dia sem cobertura/equipe, selo sem cobertura e domingos divididos por setor (caso VK como teste de regressão). Verificado: typecheck, lint, `npm test` (156), `test:audit` (5), `test:e2e` (12), `test:visual` (13) e `build`.
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).

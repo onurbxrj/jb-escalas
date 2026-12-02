@@ -40,7 +40,7 @@ import {
   saveEditedDraft,
   sendToReview,
 } from '@/services/schedules'
-import { DiagnosticsPanel, GENERATION_LABEL, STATUS_TONE } from './ScheduleParts'
+import { DiagnosticsPanel, STATUS_TONE, generationBadge } from './ScheduleParts'
 import { ScheduleWorkspace } from './ScheduleWorkspace'
 import { useEntryHistory } from './useEntryHistory'
 
@@ -128,7 +128,7 @@ export function ScheduleEditorPage() {
   const shiftName = (x: string) => data.ctx.shifts.find((sh) => sh.id === x)?.name ?? '—'
   const missingTotal = validation.deficits.reduce((sum, d) => sum + d.missing, 0)
   const rulesPending = ((s.rules_snapshot as { rules?: { rhValidated?: boolean }[] } | null)?.rules ?? []).some((r) => !r.rhValidated)
-  const gen = GENERATION_LABEL[(s.generation_status as GenerationStatus) ?? 'viavel']
+  const gen = generationBadge((s.generation_status as GenerationStatus) ?? 'viavel', data.ctx.coverages.some((c) => c.minCount > 0))
   const holidayMap = new Map((holidaysQ.data ?? []).filter((h) => h.store_id === null || h.store_id === s.store_id).map((h) => [h.holiday_date, h.name]))
   const snapshot = { conflicts: validation.conflicts, deficits: validation.deficits, warnings: validation.warnings }
 

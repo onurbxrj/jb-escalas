@@ -65,6 +65,13 @@ export interface Coverage {
   minCount: number
 }
 
+/** Funcionamento da loja num dia da semana. `close` em minutos desde 00:00. */
+export interface StoreHour {
+  weekday: number
+  isOpen: boolean
+  close: number | null
+}
+
 export type EntryKind = 'trabalho' | 'folga' | 'ferias' | 'afastamento' | 'indisponivel'
 
 export interface Entry {
@@ -126,6 +133,8 @@ export interface ScheduleContext {
   rules: WorkRule[]
   absences: Absence[]
   coverages: Coverage[]
+  /** Horário da loja; ausente = não verificado. */
+  storeHours?: StoreHour[]
   /** Entradas anteriores ao período (histórico aprovado), usadas só como contexto. */
   history: Entry[]
 }

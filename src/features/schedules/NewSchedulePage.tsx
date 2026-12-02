@@ -32,11 +32,12 @@ import { listHolidays } from '@/services/db'
 import { runEngine } from '@/services/runEngine'
 import { approveSchedule, buildGenerationInput, saveGeneratedDraft } from '@/services/schedules'
 import type { LoadedInput } from '@/services/schedules'
-import { DiagnosticsPanel, GENERATION_LABEL } from './ScheduleParts'
+import { DiagnosticsPanel, GENERATION_LABEL, generationBadge } from './ScheduleParts'
 import { ScheduleWorkspace } from './ScheduleWorkspace'
 import { useEntryHistory } from './useEntryHistory'
 
 const STEPS = ['Configurar', 'Gerar e conferir', 'Finalizar']
+const GENERATOR_WARNINGS = ['TURNO_DESCARTADO', 'JORNADA_INCOMPATIVEL']
 const LAST_STORE = 'jb-escalas:ultima-loja'
 
 /** Segunda a domingo da próxima semana (sugestão para quem gera a escala recorrente). */
@@ -127,11 +128,14 @@ export function NewSchedulePage() {
     else if (!input.rules.some((r) => r.rhValidated)) alerts.push({ tone: 'warn', text: 'As regras trabalhistas ainda não foram validadas pelo RH: a escala poderá ser gerada e salva como rascunho, mas não aprovada oficialmente.' })
     if (sim && sim.additionalHires > 0) alerts.push({ tone: 'warn', text: `Estimativa: faltam cerca de ${sim.additionalHires} funcionário(s) para atender a cobertura mínima.` })
   }
+  const badge = result ? generationBadge(result.status, (input?.coverages ?? []).some((c) => c.minCount > 0)) : null
   const blocking = alerts.some((a) => a.tone === 'danger')
 
-  const ctx: ScheduleContext | null = useMemo(() => (input ? { employees: active, shifts: input.shifts, rules: input.rules, absences: input.absences, coverages: input.coverages, history: input.history } : null), [input, active])
+  const ctx: ScheduleContext | null = useMemo(() => (input ? { employees: active, shifts: input.shifts, rules: input.rules, absences: input.absences, coverages: input.coverages, storeHours: input.storeHours, history: input.history } : null), [input, active])
   const range = result ? { rangeStart: result.rangeStart, rangeEnd: result.rangeEnd } : null
   const validation = useMemo(() => (ctx && range ? validateSchedule(ctx, entries, range) : null), [ctx, range?.rangeStart, range?.rangeEnd, entries]) // eslint-disable-line react-hooks/exhaustive-deps
+  // avisos do gerador (turno descartado, carga incompatível) não dependem das edições; os da validação são recalculados
+  const shownWarnings = useMemo(() => [...(result?.warnings ?? []).filter((w) => GENERATOR_WARNINGS.includes(w.code)), ...(validation?.warnings ?? [])], [result, validation])
   const dirtyKeys = useMemo(() => changedKeys(result?.entries ?? [], entries), [result, entries])
 
   const gridEmployees = useMemo(
@@ -165,7 +169,7 @@ export function NewSchedulePage() {
     setSaving(then)
     setError(null)
     try {
-      const final: GenerationResult = { ...result, entries, conflicts: validation.conflicts, deficits: validation.deficits, warnings: validation.warnings }
+      const final: GenerationResult = { ...result, entries, conflicts: validation.conflicts, deficits: validation.deficits, warnings: shownWarnings }
       const id = await saveGeneratedDraft(storeId, input, final, loaded?.employeeRows ?? [])
       if (then === 'aprovar') {
         await approveSchedule(id, justification.trim() || null)
@@ -298,7 +302,7 @@ export function NewSchedulePage() {
           {!generating && result && result.status !== 'config_invalida' && validation && ctx && (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <Badge tone={GENERATION_LABEL[result.status].tone}>{GENERATION_LABEL[result.status].label}</Badge>
+                {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
                 <span className="text-body text-muted-strong">Clique em uma célula para ajustar; o impacto é recalculado na hora.</span>
               </div>
               <ScheduleWorkspace
@@ -323,7 +327,7 @@ export function NewSchedulePage() {
                   onSwap: (employeeId, date, otherId) => change(swapEntries(entries, employeeId, date, otherId)),
                 }}
               />
-              <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={validation.warnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />
+              <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={shownWarnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />
               <div className="flex flex-wrap justify-between gap-2">
                 <div className="flex gap-2">
                   <Button onClick={() => setStep(0)}>Voltar</Button>

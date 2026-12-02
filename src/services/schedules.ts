@@ -13,9 +13,9 @@ import type {
 } from '@/domain/scheduling/types'
 import type { DateRange } from '@/domain/validation/validateSchedule'
 import { supabase } from '@/lib/supabase'
-import { unwrap } from './db'
+import { listStoreHours, unwrap } from './db'
 import type { EmployeeRow, ScheduleRow } from './db'
-import { toAbsence, toCoverage, toEmployee, toEntry, toRule, toShift } from './mappers'
+import { toAbsence, toCoverage, toEmployee, toEntry, toRule, toShift, toStoreHour } from './mappers'
 
 export const HISTORY_DAYS = 21
 
@@ -75,11 +75,12 @@ export async function buildGenerationInput(
   opts: { excludeEmployeeIds?: string[]; maxIterations?: number } = {},
 ): Promise<LoadedInput> {
   const range = expandToFullWeeks(periodStart, periodEnd)
-  const [empRows, shiftRows, covRows, ruleRows] = await Promise.all([
+  const [empRows, shiftRows, covRows, ruleRows, hourRows] = await Promise.all([
     supabase.from('employees').select('*').eq('store_id', storeId).then(unwrap),
     supabase.from('shifts').select('*').eq('store_id', storeId).eq('active', true).then(unwrap),
     supabase.from('coverage_requirements').select('*').eq('store_id', storeId).then(unwrap),
     supabase.from('work_rules').select('*').eq('active', true).then(unwrap),
+    listStoreHours(storeId),
   ])
   const excluded = new Set(opts.excludeEmployeeIds ?? [])
   const employeeRows = empRows.filter((e) => !excluded.has(e.id))
@@ -105,6 +106,7 @@ export async function buildGenerationInput(
       rules,
       absences: absRows.map(toAbsence),
       coverages: covRows.map(toCoverage),
+      storeHours: hourRows.map(toStoreHour),
       history,
       periodStart,
       periodEnd,
@@ -217,10 +219,11 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
   const entryRows = unwrap(await supabase.from('schedule_entries').select('*').eq('schedule_id', id).order('date'))
   const range = expandToFullWeeks(schedule.period_start, schedule.period_end)
   const ids = [...new Set(entryRows.map((e) => e.employee_id))]
-  const [empRows, shiftRows, covRows] = await Promise.all([
+  const [empRows, shiftRows, covRows, hourRows] = await Promise.all([
     ids.length ? supabase.from('employees').select('*').in('id', ids).then(unwrap) : Promise.resolve([] as EmployeeRow[]),
     supabase.from('shifts').select('*').eq('store_id', schedule.store_id).then(unwrap),
     supabase.from('coverage_requirements').select('*').eq('store_id', schedule.store_id).then(unwrap),
+    listStoreHours(schedule.store_id),
   ])
   const absRows = ids.length
     ? unwrap(await supabase.from('employee_unavailability').select('*').in('employee_id', ids).lte('start_date', range.end).gte('end_date', range.start))
@@ -243,6 +246,7 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
       rules: snapshotRules,
       absences: absRows.map(toAbsence),
       coverages: covRows.map(toCoverage),
+      storeHours: hourRows.map(toStoreHour),
       history,
     },
   }
