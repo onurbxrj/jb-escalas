@@ -49,6 +49,7 @@ export function buildExportDataset(i: {
     entries: i.entries,
     coverage: i.validation.coverage,
     deficits: i.validation.deficits,
+    peaks: i.validation.peaks,
     conflicts: i.validation.conflicts,
     warnings: i.validation.warnings,
     holidays: i.holidays

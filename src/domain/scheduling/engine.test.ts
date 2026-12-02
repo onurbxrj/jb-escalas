@@ -14,7 +14,7 @@ import {
   makeTeam,
   work,
 } from './fixtures'
-import type { Entry, GenerationInput } from './types'
+import type { Entry, GenerationInput, Peak } from './types'
 
 const base = (over: Partial<GenerationInput> = {}): GenerationInput => ({
   ...makeContext(),
@@ -418,5 +418,41 @@ describe('horário da loja, turnos descartados e domingos (caso VK)', () => {
     expect(sundays.map((l) => l.length)).toEqual([1, 1, 1, 1]) // ninguém além do necessário
     expect(new Set(sundays.flat()).size).toBe(3)
     for (let i = 1; i < sundays.length; i++) expect(sundays[i]).not.toEqual(sundays[i - 1])
+  })
+})
+
+describe('horários de pico no gerador', () => {
+  const peak = (over: Partial<Peak> = {}): Peak => ({ departmentId: 'peixaria', weekday: 5, date: null, start: 600, end: 840, minCount: 3, ...over })
+  const saturday = (entries: Entry[]) => entries.filter((e) => e.date === '2026-03-07' && e.kind === 'trabalho')
+
+  it('põe a equipe pedida no sábado, em turno que cobre a janela', () => {
+    const r = generateSchedule(base({ employees: makeTeam(4), coverages: everyDay('abertura', 1), peaks: [peak()] }))
+    expect(r.status).toBe('viavel')
+    expect(saturday(r.entries).filter((e) => (e.start ?? 0) <= 600 && (e.end ?? 0) >= 840).length).toBeGreaterThanOrEqual(3)
+    expect(r.peaks.every((c) => c.assigned >= c.required)).toBe(true)
+  })
+
+  it('escolhe o turno que cobre a janela da tarde', () => {
+    const r = generateSchedule(base({ employees: makeTeam(3), peaks: [peak({ start: 1020, end: 1140, minCount: 2 })] }))
+    expect(r.status).toBe('viavel')
+    expect(saturday(r.entries).filter((e) => e.shiftId === 'fechamento').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('sem gente no setor: inviável comprovado, com a conta', () => {
+    const r = generateSchedule(base({ employees: makeTeam(2), peaks: [peak({ minCount: 5 })] }))
+    expect(r.status).toBe('inviavel_comprovado')
+    expect(r.diagnostics.join(' ')).toMatch(/pico.*necessário 5.*disponíveis 2/i)
+    expect(r.conflicts).toEqual([])
+  })
+
+  it('não quebra folga fixa para atender o pico', () => {
+    const r = generateSchedule(base({ employees: makeTeam(3, { fixedDaysOff: [5] }), peaks: [peak({ minCount: 1 })] }))
+    expect(saturday(r.entries)).toEqual([])
+    expect(r.status).toBe('inviavel_comprovado')
+  })
+
+  it('lista vazia de picos não muda nada', () => {
+    const input = base({ employees: makeTeam(6), coverages: everyDay('abertura', 2) })
+    expect(generateSchedule({ ...input, peaks: [] }).entries).toEqual(generateSchedule(input).entries)
   })
 })

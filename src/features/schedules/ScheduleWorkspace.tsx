@@ -77,6 +77,12 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
   )
   const summary = useMemo(() => coverageSummary(p.ctx, p.entries, days), [p.ctx, p.entries, days])
   const deficitByDate = useMemo(() => new Map(summary.days.filter((d) => d.missing > 0).map((d) => [d.date, d.missing])), [summary])
+  const shownPeaks = useMemo(() => p.validation.peaks.filter((c) => c.date >= first && c.date <= last), [p.validation.peaks, first, last])
+  const peakByDate = useMemo(() => {
+    const m = new Map<DateStr, number>()
+    for (const c of shownPeaks) m.set(c.date, (m.get(c.date) ?? 0) + Math.max(0, c.required - c.assigned))
+    return m
+  }, [shownPeaks])
   const shownSummary = useMemo(
     () => (deptF === 'all' ? summary : { ...summary, days: summary.days.map((d) => ({ ...d, byDepartment: d.byDepartment.filter((x) => p.deptName(x.departmentId) === deptF) })) }),
     [summary, deptF, p],
@@ -161,6 +167,7 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
         today={p.today}
         density={density}
         deficitByDate={deficitByDate}
+        peakByDate={peakByDate}
         collapsed={collapsed}
         onToggleDept={toggleDept}
         shiftNames={shiftNames}
@@ -178,7 +185,7 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
         {p.edit && <p className="text-caption text-muted-strong">Clique em uma célula para editar, arraste para mover ou use o pincel. Um ponto escuro indica alteração ainda não salva.</p>}
       </div>
 
-      <CoveragePanel summary={shownSummary} deptName={p.deptName} shiftName={(id) => shiftNames.get(id) ?? id} selectedDay={dayDetail} onSelectDay={setDayDetail} />
+      <CoveragePanel summary={shownSummary} peaks={shownPeaks.filter((c) => deptF === 'all' || p.deptName(c.departmentId) === deptF)} deptName={p.deptName} shiftName={(id) => shiftNames.get(id) ?? id} selectedDay={dayDetail} onSelectDay={setDayDetail} />
 
       {p.edit && selected && selectedEntry && (
         <CellDrawer

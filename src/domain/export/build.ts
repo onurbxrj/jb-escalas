@@ -320,6 +320,7 @@ function managerial(ds: ExportDataset, o: ExportOptions, f: Filtered): DocSectio
   const deptOk = (id: string) => o.department === 'all' || deptName(id) === o.department
   const cov = ds.coverage.filter(inRange).filter((c) => deptOk(c.departmentId))
   const defs = ds.deficits.filter(inRange).filter((d) => deptOk(d.departmentId))
+  const peaks = (ds.peaks ?? []).filter(inRange).filter((p) => deptOk(p.departmentId))
   const work = f.entries.filter((e) => e.kind === 'trabalho')
   const totalMin = work.reduce((s, e) => s + netMinutes(e), 0)
   const missingTotal = defs.reduce((s, d) => s + d.missing, 0)
@@ -382,6 +383,16 @@ function managerial(ds: ExportDataset, o: ExportOptions, f: Filtered): DocSectio
         : ['Nenhum déficit de cobertura no período.'],
       tables: [],
     },
+    ...(peaks.length
+      ? [{
+          heading: 'Horários de pico',
+          paragraphs: peaks.map((p) => {
+            const missing = Math.max(0, p.required - p.assigned)
+            return `${dm(p.date)} (${WD_LONG[weekdayMon0(p.date)]}), ${formatHHMM(p.start)}–${formatHHMM(p.end)}, setor ${deptName(p.departmentId)}: ${p.assigned} de ${p.required} pessoas.${missing ? ` Faltam ${missing}.` : ''}`
+          }),
+          tables: [],
+        }]
+      : []),
     { heading: 'Alertas', paragraphs: alerts.length ? alerts : ['Nenhum alerta.'], tables: [] },
   ]
 }

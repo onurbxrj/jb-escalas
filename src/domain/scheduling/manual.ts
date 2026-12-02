@@ -38,6 +38,7 @@ export function blankSchedule(input: GenerationInput): GenerationResult {
     entries,
     conflicts: v.conflicts,
     deficits: v.deficits,
+    peaks: v.peaks,
     warnings: v.warnings,
     diagnostics: [],
     iterations: 0,

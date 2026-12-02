@@ -1,7 +1,8 @@
 import { Badge, Card } from '@/components/ui'
 import type { Tone } from '@/components/ui'
 import type { DateStr } from '@/domain/calculations/dates'
-import type { Deficit, GenerationStatus, Violation, Warning } from '@/domain/scheduling/types'
+import { formatHHMM } from '@/domain/calculations/time'
+import type { Deficit, GenerationStatus, PeakCell, Violation, Warning } from '@/domain/scheduling/types'
 
 /** Cor do selo de situação da escala (rótulos em `domain/scheduling/labels`). */
 export const STATUS_TONE: Record<string, Tone> = { rascunho: 'warn', em_revisao: 'info', aprovada: 'ok', substituida: 'neutral', cancelada: 'neutral' }
@@ -23,6 +24,7 @@ export function generationBadge(status: GenerationStatus, hasCoverage: boolean):
 export function DiagnosticsPanel({
   conflicts,
   deficits,
+  peaks = [],
   warnings,
   diagnostics = [],
   names,
@@ -30,12 +32,14 @@ export function DiagnosticsPanel({
 }: {
   conflicts: Violation[]
   deficits: Deficit[]
+  peaks?: PeakCell[]
   warnings: Warning[]
   diagnostics?: string[]
   names: { shift: (id: string) => string; dept: (id: string) => string }
   label: (d: DateStr) => string
 }) {
-  const none = conflicts.length === 0 && deficits.length === 0 && warnings.length === 0 && diagnostics.length === 0
+  const openPeaks = peaks.filter((p) => p.assigned < p.required)
+  const none = openPeaks.length === 0 && conflicts.length === 0 && deficits.length === 0 && warnings.length === 0 && diagnostics.length === 0
   return (
     <Card className="no-print">
       <h2 className="mb-2 text-heading font-semibold">Diagnóstico</h2>
@@ -53,6 +57,16 @@ export function DiagnosticsPanel({
           <ul className="max-h-48 list-disc space-y-0.5 overflow-auto pl-5 text-body">
             {deficits.map((d, i) => (
               <li key={i}>{label(d.date)}: {names.dept(d.departmentId)}, turno {names.shift(d.shiftId)} — faltam {d.missing} (necessário {d.required}, alocado {d.assigned}).</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {openPeaks.length > 0 && (
+        <div className="mb-3">
+          <p className="mb-1 flex items-center gap-2 text-body font-semibold text-warn-fg">Horários de pico <Badge tone="warn">{openPeaks.reduce((s, p) => s + p.required - p.assigned, 0)}</Badge></p>
+          <ul className="max-h-48 list-disc space-y-0.5 overflow-auto pl-5 text-body">
+            {openPeaks.map((p, i) => (
+              <li key={i}>{label(p.date)}, {formatHHMM(p.start)}–{formatHHMM(p.end)}: {names.dept(p.departmentId)} — faltam {p.required - p.assigned} (necessário {p.required}, de turno {p.assigned}).</li>
             ))}
           </ul>
         </div>

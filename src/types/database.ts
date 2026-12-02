@@ -271,14 +271,14 @@ isOneToOne: false
                   ]
                 },"schedules": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"created_at": string,"created_by": string | null,"deficit_accepted": boolean,"deficit_count": number,"deleted_at": string | null,"generation_status": string | null,"hard_violation_count": number,"id": string,"justification": string | null,"notes": string | null,"parent_id": string | null,"period_end": string,"period_start": string,"rules_snapshot": Json | null,"status": string,"store_id": string,"updated_at": string,"validated_at": string | null,"validation": Json | null,"version": number
+                    "approved_at": string | null,"approved_by": string | null,"created_at": string,"created_by": string | null,"deficit_accepted": boolean,"deficit_count": number,"deleted_at": string | null,"generation_status": string | null,"hard_violation_count": number,"id": string,"justification": string | null,"notes": string | null,"parent_id": string | null,"peaks_snapshot": Json | null,"period_end": string,"period_start": string,"rules_snapshot": Json | null,"status": string,"store_id": string,"updated_at": string,"validated_at": string | null,"validation": Json | null,"version": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"deficit_accepted"?: boolean,"deficit_count"?: number,"deleted_at"?: string | null,"generation_status"?: string | null,"hard_violation_count"?: number,"id"?: string,"justification"?: string | null,"notes"?: string | null,"parent_id"?: string | null,"period_end": string,"period_start": string,"rules_snapshot"?: Json | null,"status"?: string,"store_id": string,"updated_at"?: string,"validated_at"?: string | null,"validation"?: Json | null,"version"?: number
+                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"deficit_accepted"?: boolean,"deficit_count"?: number,"deleted_at"?: string | null,"generation_status"?: string | null,"hard_violation_count"?: number,"id"?: string,"justification"?: string | null,"notes"?: string | null,"parent_id"?: string | null,"peaks_snapshot"?: Json | null,"period_end": string,"period_start": string,"rules_snapshot"?: Json | null,"status"?: string,"store_id": string,"updated_at"?: string,"validated_at"?: string | null,"validation"?: Json | null,"version"?: number
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"deficit_accepted"?: boolean,"deficit_count"?: number,"deleted_at"?: string | null,"generation_status"?: string | null,"hard_violation_count"?: number,"id"?: string,"justification"?: string | null,"notes"?: string | null,"parent_id"?: string | null,"period_end"?: string,"period_start"?: string,"rules_snapshot"?: Json | null,"status"?: string,"store_id"?: string,"updated_at"?: string,"validated_at"?: string | null,"validation"?: Json | null,"version"?: number
+                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"deficit_accepted"?: boolean,"deficit_count"?: number,"deleted_at"?: string | null,"generation_status"?: string | null,"hard_violation_count"?: number,"id"?: string,"justification"?: string | null,"notes"?: string | null,"parent_id"?: string | null,"peaks_snapshot"?: Json | null,"period_end"?: string,"period_start"?: string,"rules_snapshot"?: Json | null,"status"?: string,"store_id"?: string,"updated_at"?: string,"validated_at"?: string | null,"validation"?: Json | null,"version"?: number
                   }
                   Relationships: [
                     {
@@ -329,6 +329,32 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "store_hours_store_id_fkey"
+      columns: ["store_id"]
+isOneToOne: false
+      referencedRelation: "stores"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"store_peaks": {
+                  Row: {
+                    "created_at": string,"department_id": string,"end_time": string,"id": string,"min_count": number,"peak_date": string | null,"start_time": string,"store_id": string,"weekday": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"department_id": string,"end_time": string,"id"?: string,"min_count": number,"peak_date"?: string | null,"start_time": string,"store_id": string,"weekday"?: number | null
+                  }
+                  Update: {
+                    "created_at"?: string,"department_id"?: string,"end_time"?: string,"id"?: string,"min_count"?: number,"peak_date"?: string | null,"start_time"?: string,"store_id"?: string,"weekday"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "store_peaks_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "store_peaks_store_id_fkey"
       columns: ["store_id"]
 isOneToOne: false
       referencedRelation: "stores"
@@ -419,6 +445,9 @@ isOneToOne: false
             }[]
                            },
 "replace_coverage":
+{ Args: { "p_rows": Json,"p_store": string }; Returns: undefined
+                           },
+"replace_peaks":
 { Args: { "p_rows": Json,"p_store": string }; Returns: undefined
                            },
 "replace_schedule_entries":

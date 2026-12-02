@@ -1,6 +1,6 @@
 /** Gerador determinístico de cenários para auditoria do motor (semente fixa = reproduzível). */
 import { makeRule, makeShift } from '../fixtures'
-import type { Absence, Coverage, Employee, Entry, GenerationInput, Shift, WorkRule } from '../types'
+import type { Absence, Coverage, Employee, Entry, GenerationInput, Peak, Shift, WorkRule } from '../types'
 import { days, oracleViolations, plusDays } from './oracle'
 
 export function rng(seed: number) {
@@ -170,4 +170,27 @@ export function plantedScenario(r: Rng, id: number, hard = false): Scenario | nu
       return { rule, label: `plantado${hard ? "-duro" : ""} #${id} n=${n} sem=${weeks} turnos=${shifts.length}`, input: { ...input, coverages } }
   }
   return null
+}
+
+/** Acrescenta picos aleatórios a um cenário (semente própria: não altera os cenários já auditados). */
+export function withRandomPeaks(r: Rng, s: Scenario): Scenario {
+  const depts = [...new Set(s.input.employees.map((e) => e.departmentId))]
+  const peaks: Peak[] = Array.from({ length: r.int(1, 3) }, () => {
+    const start = r.pick([600, 660, 720, 840, 1020])
+    const onDate = r.chance(0.3)
+    return { departmentId: r.pick(depts), weekday: onDate ? null : r.int(0, 6), date: onDate ? plusDays(START, r.int(0, 6)) : null, start, end: start + r.pick([60, 120, 240]), minCount: r.int(1, 5) }
+  })
+  return { ...s, input: { ...s.input, peaks } }
+}
+
+/** Picos tirados de uma escala válida: existe solução que atende a todos. */
+export function peaksFrom(r: Rng, s: Scenario, solution: Entry[]): Scenario {
+  const peaks: Peak[] = []
+  const end = plusDays(START, 27)
+  for (const date of days(START, end)) {
+    if (!r.chance(0.15)) continue
+    const here = solution.filter((e) => e.date === date && e.kind === 'trabalho' && (e.start as number) <= 720 && (e.end as number) >= 900)
+    if (here.length > 0) peaks.push({ departmentId: 'peixaria', weekday: null, date, start: 720, end: 900, minCount: here.length })
+  }
+  return { ...s, input: { ...s.input, peaks } }
 }

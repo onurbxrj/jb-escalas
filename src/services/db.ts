@@ -1,3 +1,5 @@
+import { formatHHMM } from '@/domain/calculations/time'
+import type { Peak } from '@/domain/scheduling/types'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 
@@ -12,6 +14,7 @@ export type JobRole = Row<'job_roles'>
 export type ShiftRow = Row<'shifts'>
 export type EmployeeRow = Row<'employees'>
 export type UnavailabilityRow = Row<'employee_unavailability'>
+export type PeakRow = Row<'store_peaks'>
 export type CoverageRow = Row<'coverage_requirements'>
 export type WorkRuleRow = Row<'work_rules'>
 export type ScheduleRow = Row<'schedules'>
@@ -139,6 +142,17 @@ export const transferEmployee = async (employeeId: string, toStore: string, on: 
   unwrap(await supabase.rpc('transfer_employee', { p_employee: employeeId, p_to_store: toStore, p_on: on, p_notes: notes ?? undefined }))
 
 // ---------- cobertura ----------
+export const listPeaks = async (storeId: string) =>
+  unwrap(await supabase.from('store_peaks').select('*').eq('store_id', storeId).order('weekday').order('peak_date').order('start_time'))
+/** Troca todos os picos da loja numa única operação. */
+export const replacePeaks = async (storeId: string, peaks: Peak[]) =>
+  unwrap(
+    await supabase.rpc('replace_peaks', {
+      p_store: storeId,
+      p_rows: peaks.map((p) => ({ department_id: p.departmentId, weekday: p.weekday, peak_date: p.date, start_time: formatHHMM(p.start), end_time: formatHHMM(p.end), min_count: p.minCount })),
+    }),
+  )
+
 export const listCoverage = async (storeId: string) =>
   unwrap(await supabase.from('coverage_requirements').select('*').eq('store_id', storeId))
 

@@ -12,6 +12,9 @@ Mesmo dia apenas (saída > entrada). Líquida = saída − entrada − intervalo
 ## Cobertura
 Mínimo por loja × dia da semana × setor × (função opcional) × turno. Um funcionário não preenche postos simultâneos (uma entrada por dia).
 
+## Horário de pico
+Mínimo de pessoas de um setor de turno durante uma janela inteira (o intervalo conta como presença), recorrente por dia da semana ou em uma data; a data substitui o recorrente do mesmo setor. É meta: a falta entra no déficit e pede justificativa; nunca quebra folga, descanso ou jornada. A mesma pessoa pode atender pico e cobertura. A escala guarda o pico do momento em que foi gerada.
+
 ## Horário da loja e avisos
 - O gerador não escolhe por conta própria turno que termina depois do fechamento nem dia em que a loja fecha. Se a **cobertura mínima** pedir o turno nesse dia, ele é usado, com aviso.
 - Avisos (não bloqueiam): dia aberto sem cobertura, dia aberto sem ninguém escalado, turno além do horário e turno descartado pela regra (com o motivo).

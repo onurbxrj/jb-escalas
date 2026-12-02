@@ -1,5 +1,5 @@
 import type { DateStr } from '../calculations/dates'
-import type { Deficit, Entry, Violation, Warning } from '../scheduling/types'
+import type { Deficit, Entry, PeakCell, Violation, Warning } from '../scheduling/types'
 import type { CoverageCell } from '../validation/validateSchedule'
 
 export type ExportModelId = 'semanal' | 'mensal' | 'detalhado' | 'individual' | 'gerencial'
@@ -23,6 +23,8 @@ export interface ExportDataset {
   /** necessário x alocado por dia/setor/turno (já calculado pelo validador) */
   coverage: CoverageCell[]
   deficits: Deficit[]
+  /** horários de pico: necessário x de turno */
+  peaks?: PeakCell[]
   conflicts: Violation[]
   warnings: Warning[]
   holidays: { date: DateStr; name: string }[]

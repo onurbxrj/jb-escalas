@@ -23,6 +23,7 @@ import { applyChange, changedKeys, swapEntries } from '@/domain/scheduling/insig
 import { employeeWeekEntries, removeEmployee } from '@/domain/scheduling/manual'
 import { STATUS_LABEL } from '@/domain/scheduling/labels'
 import type { Entry, GenerationStatus } from '@/domain/scheduling/types'
+import { peakMissing } from '@/domain/validation/peaks'
 import { selectRule, validateSchedule } from '@/domain/validation/validateSchedule'
 import { ExportDialog } from '@/features/exports/ExportDialog'
 import { useAsync } from '@/hooks/useAsync'
@@ -141,11 +142,11 @@ export function ScheduleEditorPage() {
   const editable = EDITABLE.includes(s.status)
   const dept = (x: string) => lookups.departments.find((d) => d.id === x)?.name ?? '—'
   const shiftName = (x: string) => data.ctx.shifts.find((sh) => sh.id === x)?.name ?? '—'
-  const missingTotal = validation.deficits.reduce((sum, d) => sum + d.missing, 0)
+  const missingTotal = validation.deficits.reduce((sum, d) => sum + d.missing, 0) + peakMissing(validation.peaks)
   const rulesPending = ((s.rules_snapshot as { rules?: { rhValidated?: boolean }[] } | null)?.rules ?? []).some((r) => !r.rhValidated)
-  const gen = generationBadge((s.generation_status as GenerationStatus) ?? 'viavel', data.ctx.coverages.some((c) => c.minCount > 0))
+  const gen = generationBadge((s.generation_status as GenerationStatus) ?? 'viavel', data.ctx.coverages.some((c) => c.minCount > 0) || !!data.ctx.peaks?.length)
   const holidayMap = new Map((holidaysQ.data ?? []).filter((h) => h.store_id === null || h.store_id === s.store_id).map((h) => [h.holiday_date, h.name]))
-  const snapshot = { conflicts: validation.conflicts, deficits: validation.deficits, warnings: validation.warnings }
+  const snapshot = { conflicts: validation.conflicts, deficits: validation.deficits, peaks: validation.peaks, warnings: validation.warnings }
 
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label)
@@ -301,7 +302,7 @@ export function ScheduleEditorPage() {
         edit={editable ? { onApply: (e, o) => void onApply(e, o), onSwap, onChange: change, onRemove: askRemove, brushShifts: data.ctx.shifts.filter((x) => lookups.shifts.some((l) => l.id === x.id && l.active)) } : undefined}
       />
 
-      <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={validation.warnings} names={{ shift: shiftName, dept }} label={dm} />
+      <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} peaks={validation.peaks} warnings={validation.warnings} names={{ shift: shiftName, dept }} label={dm} />
 
       <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} dataset={dataset} initialModel={(params.get('modelo') as ExportModelId | null) ?? 'semanal'} />
 

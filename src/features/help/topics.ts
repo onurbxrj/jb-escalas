@@ -95,6 +95,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     intro: 'Gerar, conferir, ajustar, aprovar e exportar.',
     steps: [
       'Nova escala: escolha a loja e o período (ou um atalho como "Próxima semana").',
+      'Se precisar de mais gente em algum dia ou horário, use Dias e horários de pico antes de gerar.',
       'Confira os alertas e clique em GERAR ESCALA, ou em Montar manualmente para começar em branco.',
       'Clique em uma célula para trocar turno, folga ou ausência; o impacto aparece na hora. Arraste para mover ou use o pincel.',
       'Salve como rascunho. Depois valide e, se for administrador, aprove.',
@@ -104,6 +105,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       { q: 'Por que não consigo aprovar?', a: 'A aprovação exige: nenhuma violação obrigatória, regras trabalhistas validadas pelo RH, escala validada após a última edição e, se houver déficit, uma justificativa.' },
       { q: 'Como altero uma escala aprovada?', a: 'Use "Criar nova versão". Um rascunho é aberto a partir dela; a versão aprovada continua valendo até a nova ser aprovada.' },
       { q: 'Posso excluir uma escala?', a: 'Rascunhos, escalas em revisão e canceladas podem ser excluídos pelo menu de ações. Aprovadas e substituídas fazem parte do histórico e não podem ser excluídas.' },
+      { q: 'Como peço mais gente no horário de pico?', a: 'Em Nova escala, clique em Adicionar pico e informe dia (toda semana ou uma data), setor, horário e pessoas. Conta quem está de turno o horário inteiro; o intervalo conta como presença. O que faltar aparece como pendência, sem quebrar folga nem jornada. Salvar na loja guarda para as próximas escalas.' },
       { q: 'Como monto a escala à mão?', a: 'Em Nova escala, escolha loja e período e clique em Montar manualmente. Todos começam de folga: escolha um turno no pincel e clique nos dias. O que violar uma regra fica em vermelho e impede a aprovação.' },
       { q: 'Como movo alguém de dia ou troco com um colega?', a: 'Arraste a célula para o outro dia ou colega: os dois trocam de lugar. Também dá para clicar na célula e usar Mover para outro dia ou Trocar este dia. Férias e afastamentos não se movem.' },
       { q: 'Como incluo ou retiro alguém de um rascunho?', a: 'Use Incluir funcionário no topo da escala salva. Para retirar, clique em qualquer dia da pessoa e em Retirar da escala.' },

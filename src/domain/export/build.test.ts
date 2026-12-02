@@ -193,6 +193,24 @@ describe('relatório gerencial', () => {
   })
 })
 
+describe('relatório gerencial: horários de pico', () => {
+  const opts = baseOptions(...WEEK, { model: 'gerencial' })
+  const cell = { date: '2026-12-12', departmentId: 'd-peix', start: 600, end: 840, required: 3, assigned: 2 }
+  const section = (peaks?: (typeof cell)[]) => buildDocument(makeDataset(6, ...WEEK, { peaks }), opts).sections.find((s) => s.heading === 'Horários de pico')
+
+  it('lista cada pico com o que falta', () => {
+    expect(section([cell, { ...cell, assigned: 3 }])?.paragraphs).toEqual([
+      '12/12 (sábado), 10:00–14:00, setor Peixaria: 2 de 3 pessoas. Faltam 1.',
+      '12/12 (sábado), 10:00–14:00, setor Peixaria: 3 de 3 pessoas.',
+    ])
+  })
+
+  it('sem picos, ou fora do período, a seção não aparece', () => {
+    expect(section()).toBeUndefined()
+    expect(section([{ ...cell, date: '2026-12-20' }])).toBeUndefined()
+  })
+})
+
 describe('texto para WhatsApp', () => {
   it('segue o formato pedido, com dados reais da escala', () => {
     const ds = makeDataset(2, ...WEEK)

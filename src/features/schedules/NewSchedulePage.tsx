@@ -23,17 +23,19 @@ import { WEEKDAY_LABELS, addDays, diffDays, expandToFullWeeks, startOfWeek, dm, 
 import { simulate5x2 } from '@/domain/calculations/simulator'
 import { applyChange, changedKeys, swapEntries } from '@/domain/scheduling/insights'
 import { blankSchedule } from '@/domain/scheduling/manual'
-import type { Entry, GenerationResult, ScheduleContext } from '@/domain/scheduling/types'
+import type { Entry, GenerationResult, Peak, ScheduleContext } from '@/domain/scheduling/types'
+import { peakMissing, peakProblem } from '@/domain/validation/peaks'
 import { validateSchedule } from '@/domain/validation/validateSchedule'
 import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
 import { todayInSaoPaulo } from '@/lib/today'
-import { addUnavailability, listHolidays } from '@/services/db'
+import { addUnavailability, listHolidays, replacePeaks } from '@/services/db'
 import { runEngine } from '@/services/runEngine'
 import { approveSchedule, buildGenerationInput, saveGeneratedDraft } from '@/services/schedules'
 import type { LoadedInput } from '@/services/schedules'
+import { PeakEditor } from './PeakEditor'
 import { DiagnosticsPanel, GENERATION_LABEL, generationBadge } from './ScheduleParts'
 import { ScheduleWorkspace } from './ScheduleWorkspace'
 import { useEntryHistory } from './useEntryHistory'
@@ -82,6 +84,9 @@ export function NewSchedulePage() {
   const [error, setError] = useState<string | null>(null)
   const [justification, setJustification] = useState('')
   const reqRef = useRef(0)
+  const [peaks, setPeaks] = useState<Peak[]>([])
+  const [peaksDirty, setPeaksDirty] = useState(false)
+  const [savingPeaks, setSavingPeaks] = useState(false)
   const [pending, setPending] = useState<(() => void) | null>(null)
 
   const stores = lookups.stores.filter((s) => s.active)
@@ -103,7 +108,7 @@ export function NewSchedulePage() {
     setLoadError(null)
     const t = window.setTimeout(() => {
       buildGenerationInput(storeId, start, end)
-        .then((l) => { if (id === reqRef.current) { setLoaded(l); setExcluded([]) } })
+        .then((l) => { if (id === reqRef.current) { setLoaded(l); setExcluded([]); setPeaks(l.input.peaks ?? []); setPeaksDirty(false) } })
         .catch((e) => { if (id === reqRef.current) setLoadError(friendlyError(e)) })
         .finally(() => { if (id === reqRef.current) setLoading(false) })
     }, 250)
@@ -116,8 +121,8 @@ export function NewSchedulePage() {
   const input = useMemo(() => {
     if (!loaded) return null
     const ex = new Set(excluded)
-    return { ...loaded.input, employees: loaded.input.employees.filter((e) => !ex.has(e.id)) }
-  }, [loaded, excluded])
+    return { ...loaded.input, peaks, employees: loaded.input.employees.filter((e) => !ex.has(e.id)) }
+  }, [loaded, excluded, peaks])
   const active = useMemo(() => (input ? input.employees.filter((e) => e.active) : []), [input])
   const perDay = useMemo(() => WEEKDAY_LABELS.map((_, wd) => (input?.coverages ?? []).filter((c) => c.weekday === wd).reduce((s, c) => s + c.minCount, 0)), [input])
   const sim = useMemo(() => (input ? simulate5x2({ employeeWeeklyMinutes: active.map((e) => e.weeklyMinutes), minPerDay: perDay }) : null), [input, active, perDay])
@@ -131,10 +136,11 @@ export function NewSchedulePage() {
     else if (!input.rules.some((r) => r.rhValidated)) alerts.push({ tone: 'warn', text: 'As regras trabalhistas ainda não foram validadas pelo RH: a escala poderá ser gerada e salva como rascunho, mas não aprovada oficialmente.' })
     if (sim && sim.additionalHires > 0) alerts.push({ tone: 'warn', text: `Estimativa: faltam cerca de ${sim.additionalHires} funcionário(s) para atender a cobertura mínima.` })
   }
-  const badge = result ? generationBadge(result.status, (input?.coverages ?? []).some((c) => c.minCount > 0)) : null
+  if (input && peaks.some((x) => peakProblem(x, input)?.level === 'error')) alerts.push({ tone: 'danger', text: 'Corrija os horários de pico antes de gerar.' })
+  const badge = result ? generationBadge(result.status, (input?.coverages ?? []).some((c) => c.minCount > 0) || peaks.length > 0) : null
   const blocking = alerts.some((a) => a.tone === 'danger')
 
-  const ctx: ScheduleContext | null = useMemo(() => (input ? { employees: active, shifts: input.shifts, rules: input.rules, absences: input.absences, coverages: input.coverages, storeHours: input.storeHours, history: input.history } : null), [input, active])
+  const ctx: ScheduleContext | null = useMemo(() => (input ? { employees: active, shifts: input.shifts, rules: input.rules, absences: input.absences, coverages: input.coverages, storeHours: input.storeHours, peaks: input.peaks, history: input.history } : null), [input, active])
   const range = result ? { rangeStart: result.rangeStart, rangeEnd: result.rangeEnd } : null
   const validation = useMemo(() => (ctx && range ? validateSchedule(ctx, entries, range) : null), [ctx, range?.rangeStart, range?.rangeEnd, entries]) // eslint-disable-line react-hooks/exhaustive-deps
   // avisos do gerador (turno descartado, carga incompatível) não dependem das edições; os da validação são recalculados
@@ -174,6 +180,19 @@ export function NewSchedulePage() {
     setStep(1)
   }
 
+  async function savePeaks() {
+    setSavingPeaks(true)
+    try {
+      await replacePeaks(storeId, peaks)
+      setPeaksDirty(false)
+      toast.success('Horários de pico salvos', 'Valem para as próximas escalas desta loja.')
+    } catch (e) {
+      toast.error('Não foi possível salvar', friendlyError(e))
+    } finally {
+      setSavingPeaks(false)
+    }
+  }
+
   /** Pede confirmação antes de perder o que foi editado. */
   const guard = (action: () => void) => {
     if (dirtyKeys.size > 0) setPending(() => action)
@@ -191,7 +210,7 @@ export function NewSchedulePage() {
     }
   }
 
-  const missingTotal = validation?.deficits.reduce((s, d) => s + d.missing, 0) ?? 0
+  const missingTotal = validation ? validation.deficits.reduce((s, d) => s + d.missing, 0) + peakMissing(validation.peaks) : 0
   const rulesPending = !!input && input.rules.some((r) => !r.rhValidated)
   const canApprove = isAdmin && !!validation && validation.conflicts.length === 0 && !rulesPending && (missingTotal === 0 || justification.trim().length >= 10)
 
@@ -200,7 +219,7 @@ export function NewSchedulePage() {
     setSaving(then)
     setError(null)
     try {
-      const final: GenerationResult = { ...result, entries, conflicts: validation.conflicts, deficits: validation.deficits, warnings: shownWarnings }
+      const final: GenerationResult = { ...result, entries, conflicts: validation.conflicts, deficits: validation.deficits, peaks: validation.peaks, warnings: shownWarnings }
       const id = await saveGeneratedDraft(storeId, input, final, loaded?.employeeRows ?? [])
       if (then === 'aprovar') {
         await approveSchedule(id, justification.trim() || null)
@@ -292,6 +311,19 @@ export function NewSchedulePage() {
                     </p>
                   )}
                 </Card>
+                <PeakEditor
+                  peaks={peaks}
+                  onChange={(next) => { setPeaks(next); setPeaksDirty(true) }}
+                  dirty={peaksDirty}
+                  saving={savingPeaks}
+                  onSave={() => void savePeaks()}
+                  departments={lookups.departments.filter((d) => active.some((e) => e.departmentId === d.id) || peaks.some((x) => x.departmentId === d.id))}
+                  employees={active}
+                  absences={input.absences}
+                  shifts={input.shifts}
+                  storeHours={input.storeHours}
+                  defaultDate={start}
+                />
                 <details className="rounded-card border border-line bg-white p-4">
                   <summary className="cursor-pointer text-body font-semibold">Ajustar participantes, turnos e ausências</summary>
                   <div className="mt-3 grid gap-4 md:grid-cols-2">
@@ -363,7 +395,7 @@ export function NewSchedulePage() {
                   onSwap: (employeeId, date, otherId) => change(swapEntries(entries, employeeId, date, otherId)),
                 }}
               />
-              <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={shownWarnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />
+              <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} peaks={validation.peaks} warnings={shownWarnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />
               <div className="flex flex-wrap justify-between gap-2">
                 <div className="flex gap-2">
                   <Button onClick={() => guard(() => { setResult(null); reset([]); setStep(0) })}>Voltar</Button>

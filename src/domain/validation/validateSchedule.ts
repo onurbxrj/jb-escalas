@@ -5,12 +5,14 @@ import type {
   Deficit,
   Employee,
   Entry,
+  PeakCell,
   ScheduleContext,
   Shift,
   Violation,
   Warning,
   WorkRule,
 } from '../scheduling/types'
+import { computePeaks } from './peaks'
 
 /** O turno termina dentro do horário da loja? (dia sem horário cadastrado não é verificado) */
 export function fitsStoreHours(ctx: ScheduleContext, weekday: number, end: number): boolean {
@@ -27,7 +29,7 @@ function storeWarnings(ctx: ScheduleContext, entries: Entry[], range: DateRange)
   const shiftById = new Map(ctx.shifts.map((s) => [s.id, s]))
   const working = entries.filter((e) => e.kind === 'trabalho')
   for (const wd of [0, 1, 2, 3, 4, 5, 6]) {
-    if (isOpen(wd) && !ctx.coverages.some((c) => c.weekday === wd && c.minCount > 0)) {
+    if (isOpen(wd) && !ctx.coverages.some((c) => c.weekday === wd && c.minCount > 0) && !ctx.peaks?.some((x) => x.weekday === wd)) {
       out.push({ code: 'DIA_SEM_COBERTURA', message: `A loja abre (${WEEKDAY_LABELS[wd]}), mas não há cobertura mínima nesse dia: o gerador pode deixar todos de folga.` })
     }
   }
@@ -70,6 +72,7 @@ export interface ValidationResult {
   deficits: Deficit[]
   warnings: Warning[]
   coverage: CoverageCell[]
+  peaks: PeakCell[]
   /** Minutos trabalhados no intervalo, por funcionário. */
   hoursByEmployee: Record<string, number>
 }
@@ -394,5 +397,5 @@ export function validateSchedule(
   }
   warnings.push(...storeWarnings(ctx, entries, range))
   const { cells, deficits } = computeCoverage(ctx, entries, range)
-  return { conflicts, deficits, warnings, coverage: cells, hoursByEmployee }
+  return { conflicts, deficits, warnings, coverage: cells, peaks: computePeaks(ctx, entries, range), hoursByEmployee }
 }

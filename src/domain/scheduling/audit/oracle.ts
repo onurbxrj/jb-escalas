@@ -111,3 +111,23 @@ export function oracleMissing(input: GenerationInput, entries: Entry[], rangeSta
   }
   return missing
 }
+
+/** Faltas nos horários de pico, recalculadas do zero (data específica substitui a recorrente do setor). */
+export function oraclePeakMissing(input: GenerationInput, entries: Entry[], rangeStart: string, rangeEnd: string): number {
+  let missing = 0
+  for (const d of days(rangeStart, rangeEnd)) {
+    for (const p of input.peaks ?? []) {
+      const hasSpecial = (input.peaks ?? []).some((q) => q.date === d && q.departmentId === p.departmentId)
+      const applies = p.date !== null ? p.date === d : p.weekday === dow(d) && !hasSpecial
+      if (!applies) continue
+      let present = 0
+      for (const emp of input.employees) {
+        if (emp.departmentId !== p.departmentId || !emp.active) continue
+        const e = entries.find((x) => x.employeeId === emp.id && x.date === d)
+        if (e && e.kind === 'trabalho' && e.start !== undefined && e.end !== undefined && !(e.start > p.start) && !(e.end < p.end)) present++
+      }
+      if (present < p.minCount) missing += p.minCount - present
+    }
+  }
+  return missing
+}

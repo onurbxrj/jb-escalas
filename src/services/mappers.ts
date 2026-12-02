@@ -4,6 +4,7 @@ import type {
   Coverage,
   Employee,
   Entry,
+  Peak,
   Shift,
   StoreHour,
   WorkRule,
@@ -11,6 +12,7 @@ import type {
 import type {
   CoverageRow,
   EmployeeRow,
+  PeakRow,
   ScheduleEntryRow,
   ShiftRow,
   StoreHour as StoreHourRow,
@@ -81,6 +83,15 @@ export const toStoreHour = (h: StoreHourRow): StoreHour => ({
   weekday: h.weekday,
   isOpen: h.is_open,
   close: h.close_time ? timeToMinutes(h.close_time) : null,
+})
+
+export const toPeak = (r: PeakRow): Peak => ({
+  departmentId: r.department_id,
+  weekday: r.weekday,
+  date: r.peak_date,
+  start: timeToMinutes(r.start_time),
+  end: timeToMinutes(r.end_time),
+  minCount: r.min_count,
 })
 
 export const toEntry = (r: ScheduleEntryRow): Entry => ({

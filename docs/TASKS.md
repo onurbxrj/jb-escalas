@@ -22,6 +22,6 @@
   - [x] Acessibilidade (axe, 15 telas) e responsividade (7 larguras)
 - [x] **F8** Criação de usuários pelo app (Edge Function `create-user`) e proteção do último administrador (migration 8)
 - [x] **F9** Escala manual, mover/arrastar, pincel, incluir e retirar funcionário
-- [ ] **F10** Dias e horários de pico (plano em `docs/superpowers/plans/2026-12-02-dias-de-pico.md`)
+- [x] **F10** Dias e horários de pico (migration 9)
 - [ ] **Pendente (humano)** Validação das regras pelo RH; projeto Supabase na nuvem; primeiro admin; deploy
 - [ ] **Melhorias futuras** logotipo enviado pela empresa (hoje: marca "JB" desenhada); inspeção visual da impressão em papel; e2e de ausências/transferência/feriados; divisão do bundle principal (~830 kB)
