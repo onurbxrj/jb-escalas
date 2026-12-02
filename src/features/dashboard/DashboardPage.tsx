@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarPlus, Calculator, ChevronRight, LayoutDashboard, UserPlus } from 'lucide-react'
+import { CalendarCheck, CalendarPlus, Calculator, ChevronRight, LayoutDashboard, MoreHorizontal, UserPlus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Badge, CardsSkeleton, EmptyState, ErrorBox, Menu, PageHeader, Select, TableSkeleton, tableCls } from '@/components/ui'
@@ -17,18 +17,18 @@ import { profileNames } from '@/services/schedules'
 
 function Kpi({ label, value, hint, tone }: { label: string; value: number; hint?: string; tone?: 'warn' | 'ok' }) {
   return (
-    <div className="rounded-card border border-line bg-white p-4 shadow-card">
-      <p className="text-body text-muted-strong">{label}</p>
-      <p className={`num text-[2rem] font-bold leading-tight ${tone === 'warn' && value > 0 ? 'text-warn-fg' : ''}`}>{value}</p>
+    <div className="px-4 py-3">
+      <p className="text-caption text-muted-strong">{label}</p>
+      <p className={`num text-title font-bold ${tone === 'warn' && value > 0 ? 'text-warn-fg' : ''}`}>{value}</p>
       {hint && <p className="text-caption text-muted-strong">{hint}</p>}
     </div>
   )
 }
 
-function Action({ to, icon: Icon, title, hint }: { to: string; icon: typeof CalendarPlus; title: string; hint: string }) {
+function Action({ to, icon: Icon, title, hint, primary }: { to: string; icon: typeof CalendarPlus; title: string; hint: string; primary?: boolean }) {
   return (
     <Link to={to} className="group flex items-center gap-3 rounded-card border border-line bg-white p-3 shadow-card transition-colors hover:border-ink">
-      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-control bg-brand text-ink"><Icon className="size-5" /></span>
+      <span aria-hidden className={`flex size-10 shrink-0 items-center justify-center rounded-control ${primary ? 'bg-brand text-ink' : 'bg-surface-2 text-fg'}`}><Icon className="size-5" /></span>
       <span className="min-w-0">
         <span className="block text-body font-semibold">{title}</span>
         <span className="block truncate text-caption text-muted-strong">{hint}</span>
@@ -112,7 +112,7 @@ export function DashboardPage() {
             </EmptyState>
           ) : (
             <>
-              <section aria-label="Indicadores" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <section aria-label="Indicadores" className="grid grid-cols-2 rounded-card border border-line bg-white shadow-card lg:grid-cols-5">
                 <Kpi label="Funcionários ativos" value={view.activeEmployees} />
                 <Kpi label="Lojas ativas" value={view.activeStores} />
                 <Kpi label="Escalas aprovadas" value={view.approved} />
@@ -122,8 +122,8 @@ export function DashboardPage() {
 
               <section aria-label="Ações rápidas">
                 <h2 className="mb-2 text-heading font-semibold">Ações rápidas</h2>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Action to="/escalas/nova" icon={CalendarPlus} title="Nova escala" hint="Gerar a próxima semana ou mês" />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <Action primary to="/escalas/nova" icon={CalendarPlus} title="Nova escala" hint="Gerar a próxima semana ou mês" />
                   <Action to="/funcionarios?novo=1" icon={UserPlus} title="Novo funcionário" hint="Cadastrar na loja certa" />
                   <Action to="/simulador" icon={Calculator} title="Simular equipe" hint="Equipe suficiente para a loja?" />
                   <Action to={view.current ? `/escalas/${view.current.id}` : '/escalas'} icon={CalendarCheck} title="Consultar escala atual" hint={view.current ? `${storeName(view.current.store_id)} · ${dmy(view.current.period_start)}` : 'Nenhuma escala ainda'} />
@@ -139,19 +139,19 @@ export function DashboardPage() {
                   <EmptyState title="Nenhuma escala gerada ainda" action={<Link className="font-semibold underline" to="/escalas/nova">Gerar a primeira escala</Link>} />
                 ) : (
                   <div className={tableCls.wrap}>
-                    <table className={tableCls.table}>
+                    <table className={`${tableCls.table} ${tableCls.cards}`}>
                       <thead>
                         <tr>{['Loja', 'Período', 'Situação', 'Responsável', ''].map((h, i) => <th key={i} className={tableCls.th}>{h || <span className="sr-only">Ações</span>}</th>)}</tr>
                       </thead>
                       <tbody>
                         {view.recent.map((s) => (
                           <tr key={s.id}>
-                            <td className={tableCls.td}><Link to={`/escalas/${s.id}`} className="font-medium underline">{storeName(s.store_id)}</Link></td>
+                            <td className={tableCls.td}><Link to={`/escalas/${s.id}`} className="font-semibold hover:underline">{storeName(s.store_id)}</Link></td>
                             <td className={`${tableCls.td} num`}>{dmy(s.period_start)} a {dmy(s.period_end)} <span className="text-muted-strong">(v{s.version})</span></td>
                             <td className={tableCls.td}><Badge dot tone={STATUS_TONE[s.status] ?? 'neutral'}>{STATUS_LABEL[s.status]}</Badge></td>
-                            <td className={tableCls.td}>{(s.status === 'aprovada' && s.approved_by ? view.people.get(s.approved_by) : s.created_by ? view.people.get(s.created_by) : null) ?? '—'}</td>
-                            <td className={`${tableCls.td} text-right`}>
-                              <Menu label={`Ações da escala de ${storeName(s.store_id)}`} trigger={<span aria-hidden>⋯</span>} items={[
+                            <td data-label="Responsável" className={tableCls.td}>{(s.status === 'aprovada' && s.approved_by ? view.people.get(s.approved_by) : s.created_by ? view.people.get(s.created_by) : null) ?? '—'}</td>
+                            <td data-actions className={`${tableCls.td} text-right`}>
+                              <Menu label={`Ações da escala de ${storeName(s.store_id)}`} trigger={<MoreHorizontal className="size-5" aria-hidden />} items={[
                                 { label: 'Abrir', onSelect: () => navigate(`/escalas/${s.id}`) },
                                 { label: 'Exportar', onSelect: () => navigate(`/escalas/${s.id}?exportar=1`) },
                               ]} />

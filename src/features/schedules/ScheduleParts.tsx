@@ -41,6 +41,7 @@ export function DiagnosticsPanel({
   const openPeaks = peaks.filter((p) => p.assigned < p.required)
   const none = openPeaks.length === 0 && conflicts.length === 0 && deficits.length === 0 && warnings.length === 0 && diagnostics.length === 0
   return (
+    <div id="diagnostico" className="scroll-mt-4">
     <Card className="no-print">
       <h2 className="mb-2 text-heading font-semibold">Diagnóstico</h2>
       {none && <p className="text-body text-success-fg">Nenhum conflito, déficit ou aviso.</p>}
@@ -78,5 +79,6 @@ export function DiagnosticsPanel({
         </div>
       )}
     </Card>
+    </div>
   )
 }

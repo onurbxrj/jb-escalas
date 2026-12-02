@@ -186,7 +186,7 @@ export function ExportDialog({
 
   return (
     <Modal open={open} title="Exportar escala" onClose={onClose} wide="xl">
-      <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         {/* opções */}
         <div className="space-y-4 lg:max-h-[72vh] lg:overflow-y-auto lg:pr-2">
           <fieldset>
@@ -206,7 +206,7 @@ export function ExportDialog({
 
           <fieldset>
             <legend className="mb-2 text-body font-semibold">Formato</legend>
-            <div className="grid grid-cols-5 gap-1" role="group" aria-label="Formato do arquivo">
+            <div className="grid grid-cols-3 gap-1 sm:grid-cols-5" role="group" aria-label="Formato do arquivo">
               {FORMATS.map(({ id, label, icon: Icon }) => (
                 <button key={id} type="button" aria-pressed={opts.format === id} disabled={id === 'whatsapp' && managerial} onClick={() => set('format', id)} className={`flex flex-col items-center gap-1 rounded-control border px-1 py-2 text-caption disabled:opacity-40 ${opts.format === id ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:bg-surface'}`}>
                   <Icon className="size-4" aria-hidden />
@@ -332,7 +332,7 @@ export function ExportDialog({
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+      <div className="sticky bottom-0 -mx-6 mt-6 -mb-6 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-white px-6 py-4">
         <Button onClick={onClose}>Fechar</Button>
         <Button variant="primary" loading={busy} disabled={preview.kind === 'empty' || preview.kind === 'error' || !!dateErr} onClick={() => void run()}>
           <ActionIcon className="size-4" aria-hidden /> {actionLabel}

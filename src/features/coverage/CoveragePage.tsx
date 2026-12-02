@@ -1,7 +1,7 @@
 import { ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { Button, Card, ErrorBox, Field, PageHeader, Select, TableSkeleton, tableCls } from '@/components/ui'
+import { ActionBar, Button, Card, EmptyState, ErrorBox, Field, IconButton, PageHeader, Select, TableSkeleton, tableCls, useToast } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
@@ -28,6 +28,7 @@ export function CoveragePage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const toast = useToast()
   const [newPost, setNewPost] = useState({ department_id: '', job_role_id: '', shift_id: '' })
   const [copy, setCopy] = useState({ from: '0', to: '1' })
 
@@ -44,6 +45,14 @@ export function CoveragePage() {
     setDirty(false)
   }, [q.data])
 
+  // aviso do navegador ao sair com alterações não salvas
+  useEffect(() => {
+    if (!dirty) return
+    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', onUnload)
+    return () => window.removeEventListener('beforeunload', onUnload)
+  }, [dirty])
+
   if (q.loading || lookups.loading) return <TableSkeleton rows={4} cols={9} />
   if (q.error || !q.data) return <ErrorBox message={q.error ?? 'Loja não encontrada.'} onRetry={() => void q.reload()} />
 
@@ -56,13 +65,13 @@ export function CoveragePage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader icon={ShieldCheck} title={`Cobertura mínima — ${q.data.store.name}`} subtitle="Quantos funcionários são necessários por dia, setor, função e turno." actions={<Link to={`/lojas/${id}`} className="text-sm underline">Voltar à loja</Link>} />
+      <PageHeader icon={ShieldCheck} title={`Cobertura mínima — ${q.data.store.name}`} subtitle="Quantos funcionários são necessários por dia, setor, função e turno." actions={<Link to={`/lojas/${id}`} className="text-body underline">Voltar à loja</Link>} />
       <PageHelp topic="cobertura" />
 
       <Card>
         <h2 className="mb-2 font-semibold">Adicionar posto</h2>
-        <div className="grid items-end gap-3 sm:grid-cols-4">
-          <Field label="Setor">{(fid) => (
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-4">
+          <Field label="Setor" required>{(fid) => (
             <Select id={fid} value={newPost.department_id} onChange={(e) => setNewPost({ ...newPost, department_id: e.target.value, job_role_id: '' })}>
               <option value="">Selecione…</option>
               {lookups.departments.filter((d) => d.active).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -74,7 +83,7 @@ export function CoveragePage() {
               {lookups.roles.filter((r) => r.active && (!r.department_id || r.department_id === newPost.department_id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </Select>)}
           </Field>
-          <Field label="Turno" hint={shifts.length === 0 ? 'Cadastre turnos para esta loja.' : undefined}>{(fid) => (
+          <Field label="Turno" required hint={shifts.length === 0 ? 'Cadastre turnos para esta loja.' : undefined}>{(fid) => (
             <Select id={fid} value={newPost.shift_id} onChange={(e) => setNewPost({ ...newPost, shift_id: e.target.value })}>
               <option value="">Selecione…</option>
               {shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -84,7 +93,7 @@ export function CoveragePage() {
             disabled={!newPost.department_id || !newPost.shift_id}
             onClick={() => {
               const k = keyOf(newPost.department_id, newPost.job_role_id || null, newPost.shift_id)
-              if (rows.some((r) => r.key === k)) return
+              if (rows.some((r) => r.key === k)) return toast.warn('Este posto já está na lista', 'Ajuste as quantidades na linha dele.')
               change((r) => [...r, { key: k, department_id: newPost.department_id, job_role_id: newPost.job_role_id || null, shift_id: newPost.shift_id, counts: Array(7).fill(0) as number[] }])
             }}
           >Adicionar</Button>
@@ -92,7 +101,7 @@ export function CoveragePage() {
       </Card>
 
       {rows.length === 0 ? (
-        <p className="text-sm text-muted">Nenhum posto configurado. Adicione um posto acima e informe as quantidades por dia.</p>
+        <EmptyState title="Nenhum posto configurado">Escolha setor e turno acima, clique em Adicionar e informe quantas pessoas são necessárias por dia. Sem isso, o gerador não sabe quem falta.</EmptyState>
       ) : (
         <div className={tableCls.wrap}>
           <table className={tableCls.table}>
@@ -108,20 +117,20 @@ export function CoveragePage() {
                 <tr key={r.key}>
                   <td className={tableCls.td}>
                     <div className="font-medium">{dn(r.department_id)} · {sn(r.shift_id)}</div>
-                    <div className="text-xs text-muted">{rn(r.job_role_id)}</div>
+                    <div className="text-caption text-muted">{rn(r.job_role_id)}</div>
                   </td>
                   {r.counts.map((n, wd) => (
                     <td key={wd} className={`${tableCls.td} text-center`}>
                       <input
                         type="number" min={0} value={n}
                         aria-label={`${dn(r.department_id)} ${sn(r.shift_id)} ${WEEKDAY_LABELS[wd]}`}
-                        className="w-14 rounded border border-line-strong px-1 py-1 text-center"
+                        className="min-h-10 w-14 rounded-control border border-line-strong px-1 text-center"
                         onChange={(e) => change((all) => all.map((x) => x.key === r.key ? { ...x, counts: x.counts.map((c, i) => i === wd ? Math.max(0, Math.floor(Number(e.target.value) || 0)) : c) } : x))}
                       />
                     </td>
                   ))}
                   <td className={tableCls.td}>
-                    <button aria-label="Remover posto" className="rounded p-1 text-danger-fg hover:bg-danger-soft" onClick={() => change((all) => all.filter((x) => x.key !== r.key))}><Trash2 className="size-4" /></button>
+                    <IconButton label={`Remover posto ${dn(r.department_id)} ${sn(r.shift_id)}`} className="text-danger-fg" onClick={() => change((all) => all.filter((x) => x.key !== r.key))}><Trash2 className="size-4" aria-hidden /></IconButton>
                   </td>
                 </tr>
               ))}
@@ -145,8 +154,8 @@ export function CoveragePage() {
       </Card>
 
       {error && <ErrorBox message={error} />}
-      {saved && <p role="status" className="text-sm text-success-fg">Cobertura salva.</p>}
-      <div className="flex items-center gap-3">
+      <ActionBar>
+        <span role="status" className={`text-body ${dirty ? 'font-semibold text-warn-fg' : 'text-success-fg'}`}>{dirty ? 'Há alterações não salvas.' : saved ? 'Cobertura salva.' : ''}</span>
         <Button
           variant="primary" loading={saving} disabled={!dirty}
           onClick={async () => {
@@ -158,8 +167,7 @@ export function CoveragePage() {
             } catch (e) { setError(friendlyError(e)) } finally { setSaving(false) }
           }}
         >Salvar cobertura</Button>
-        {dirty && <span className="text-sm text-warn-fg">Há alterações não salvas.</span>}
-      </div>
+      </ActionBar>
     </div>
   )
 }

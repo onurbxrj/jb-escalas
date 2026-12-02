@@ -69,7 +69,7 @@ export function SchedulesPage() {
       )}
       {rows.length > 0 && (
         <div className={tableCls.wrap}>
-          <table className={tableCls.table}>
+          <table className={`${tableCls.table} ${tableCls.cards}`}>
             <thead>
               <tr>{['Loja', 'Período', 'Situação', 'Pendências', 'Criada em', ''].map((h, i) => <th key={i} className={tableCls.th}>{h || <span className="sr-only">Ações</span>}</th>)}</tr>
             </thead>
@@ -98,8 +98,8 @@ export function SchedulesPage() {
                       {s.validated_at && s.hard_violation_count === 0 && s.deficit_count === 0 && <span className="flex items-center gap-1 text-caption text-success-fg"><CheckCircle2 className="size-4" aria-hidden /> Sem pendências</span>}
                     </span>
                   </td>
-                  <td className={`${tableCls.td} num text-muted-strong`}>{new Date(s.created_at).toLocaleDateString('pt-BR')}</td>
-                  <td className={`${tableCls.td} text-right`}>
+                  <td data-label="Criada em" className={`${tableCls.td} num text-muted-strong`}>{new Date(s.created_at).toLocaleDateString('pt-BR')}</td>
+                  <td data-actions className={`${tableCls.td} text-right`}>
                     <Menu
                       label={`Ações da escala de ${storeName(s.store_id)} (${dmy(s.period_start)}, v${s.version})`}
                       trigger={<MoreHorizontal className="size-5" aria-hidden />}

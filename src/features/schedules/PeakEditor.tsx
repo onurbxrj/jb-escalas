@@ -53,7 +53,7 @@ export function PeakEditor({
     <Card className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-heading font-semibold">Dias e horários de pico</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => onChange([...peaks, { departmentId: employees.find((e) => e.active)?.departmentId ?? '', weekday: 5, date: null, start: 600, end: 840, minCount: 2 }])}>
             <Plus className="size-4" aria-hidden /> Adicionar pico
           </Button>
@@ -70,7 +70,7 @@ export function PeakEditor({
           const people = available(p)
           return (
             <li key={i} aria-label={`Pico ${i + 1}`} className="space-y-2 rounded-control border border-line p-3">
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <Field label="Quando">
                   {(id) => (
                     <Select id={id} value={p.date !== null ? 'date' : 'weekday'} onChange={(e) => set(i, e.target.value === 'date' ? { weekday: null, date: defaultDate } : { weekday: 5, date: null })}>
@@ -99,7 +99,7 @@ export function PeakEditor({
                   )}
                 </Field>
               </div>
-              <div className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+              <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
                 <Field label="Das">{(id) => <Input id={id} type="time" value={formatHHMM(p.start)} onChange={(e) => set(i, { start: minutes(e.target.value, p.start) })} />}</Field>
                 <Field label="Até">{(id) => <Input id={id} type="time" value={formatHHMM(p.end)} onChange={(e) => set(i, { end: minutes(e.target.value, p.end) })} />}</Field>
                 <Field label="Pessoas">{(id) => <Input id={id} type="number" min={1} value={p.minCount || ''} onChange={(e) => set(i, { minCount: Math.floor(Number(e.target.value)) })} />}</Field>

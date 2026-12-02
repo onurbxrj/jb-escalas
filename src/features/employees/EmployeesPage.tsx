@@ -83,8 +83,8 @@ export function EmployeesPage() {
       />
       <PageHelp topic="funcionarios" />
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-        <Input aria-label="Pesquisar por nome" placeholder="Pesquisar por nome" className="lg:col-span-2" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-6">
+        <Input aria-label="Pesquisar por nome" placeholder="Pesquisar por nome" className="col-span-2" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Select aria-label="Filtrar por loja" value={storeF} onChange={(e) => setParam('loja', e.target.value)}>
           <option value="">Todas as lojas</option>
           {lookups.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -115,7 +115,7 @@ export function EmployeesPage() {
       {!q.loading && pageRows.length > 0 && (
         <>
           <div className={tableCls.wrap}>
-            <table className={tableCls.table}>
+            <table className={`${tableCls.table} ${tableCls.cards}`}>
               <thead>
                 <tr>
                   {['Nome', 'Loja', 'Setor / Função', 'Jornada', 'Turno', 'Situação'].map((h) => <th key={h} className={tableCls.th}>{h}</th>)}
@@ -132,20 +132,20 @@ export function EmployeesPage() {
                         <button type="button" className="text-left font-medium hover:underline" onClick={() => setEditing(e)}>{e.full_name}</button>
                         {e.registration && <span className="block text-caption text-muted-strong">Matrícula {e.registration}</span>}
                       </td>
-                      <td className={tableCls.td}>{storeName(e.store_id)}</td>
+                      <td data-label="Loja" className={tableCls.td}>{storeName(e.store_id)}</td>
                       <td className={tableCls.td}>
                         {name(lookups.departments, e.department_id)}
                         <span className="block text-caption text-muted-strong">{name(lookups.roles, e.job_role_id)}</span>
                       </td>
-                      <td className={`${tableCls.td} num`}>
+                      <td data-label="Jornada" className={`${tableCls.td} num`}>
                         {formatDuration(e.weekly_minutes)}/sem
                         <span className="block text-caption text-muted-strong">5x2 · folga {e.day_off_type}{e.fixed_days_off.length > 0 && ` (${e.fixed_days_off.map((d) => WEEKDAY_LABELS[d]?.slice(0, 3)).join(', ')})`}</span>
                       </td>
-                      <td className={tableCls.td}>{shift ? <>{shift.name}<span className="num block text-caption text-muted-strong">{shift.start_time.slice(0, 5)}–{shift.end_time.slice(0, 5)}</span></> : '—'}</td>
+                      <td data-label="Turno" className={tableCls.td}>{shift ? <>{shift.name}<span className="num block text-caption text-muted-strong">{shift.start_time.slice(0, 5)}–{shift.end_time.slice(0, 5)}</span></> : '—'}</td>
                       <td className={tableCls.td}>
                         {e.status === 'inativo' ? <Badge>Inativo</Badge> : abs ? <Badge tone={abs.kind === 'ferias' ? 'info' : abs.kind === 'afastamento' ? 'purple' : 'warn'}>{KIND_LABEL[abs.kind as keyof typeof KIND_LABEL]} até {abs.end_date.split('-').reverse().join('/')}</Badge> : <Badge tone="ok">Ativo</Badge>}
                       </td>
-                      <td className={`${tableCls.td} text-right`}>
+                      <td data-actions className={`${tableCls.td} text-right`}>
                         <Menu
                           label={`Ações de ${e.full_name}`}
                           trigger={<MoreHorizontal className="size-5" aria-hidden />}

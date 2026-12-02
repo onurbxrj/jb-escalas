@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { Button, Checkbox, ErrorBox, Field, Input, Select, Skeleton, Textarea } from '@/components/ui'
+import { Button, Checkbox, ErrorBox, Field, Input, ModalActions, Select, Skeleton, Textarea } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { useAsync } from '@/hooks/useAsync'
 import type { useLookups } from '@/hooks/useLookups'
@@ -161,11 +161,12 @@ export function EmployeeForm({
         }
       })}
     >
+      <p className="text-caption text-muted-strong">Campos com <span className="text-danger-fg">*</span> são obrigatórios.</p>
       <Group title="Informações básicas">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Nome completo" error={errors.full_name?.message} className="sm:col-span-2">{(id) => <Input id={id} autoComplete="off" {...form.register('full_name')} />}</Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Nome completo" required error={errors.full_name?.message} className="sm:col-span-2">{(id) => <Input id={id} autoComplete="off" {...form.register('full_name')} />}</Field>
           <Field label="Matrícula" hint="Opcional.">{(id) => <Input id={id} {...form.register('registration')} />}</Field>
-          <Field label="Loja" error={errors.store_id?.message} hint={isNew ? undefined : 'Para mudar de loja use “Transferir”.'}>
+          <Field label="Loja" required error={errors.store_id?.message} hint={isNew ? undefined : 'Para mudar de loja use “Transferir”.'}>
             {(id) => (
               <Select id={id} disabled={!isNew} {...form.register('store_id')}>
                 <option value="">Selecione…</option>
@@ -173,7 +174,7 @@ export function EmployeeForm({
               </Select>
             )}
           </Field>
-          <Field label="Setor" error={errors.department_id?.message}>
+          <Field label="Setor" required error={errors.department_id?.message}>
             {(id) => (
               <Select id={id} {...form.register('department_id')}>
                 <option value="">Selecione…</option>
@@ -181,7 +182,7 @@ export function EmployeeForm({
               </Select>
             )}
           </Field>
-          <Field label="Função" error={errors.job_role_id?.message}>
+          <Field label="Função" required error={errors.job_role_id?.message}>
             {(id) => (
               <Select id={id} {...form.register('job_role_id')}>
                 <option value="">Selecione…</option>
@@ -193,10 +194,10 @@ export function EmployeeForm({
       </Group>
 
       <Group title="Jornada de trabalho">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Carga horária semanal contratual (horas)" error={errors.weekly_hours?.message}>{(id) => <Input id={id} type="number" step="0.5" {...form.register('weekly_hours')} />}</Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Carga horária semanal contratual (horas)" required error={errors.weekly_hours?.message}>{(id) => <Input id={id} type="number" step="0.5" {...form.register('weekly_hours')} />}</Field>
           <Field label="Regime de escala">{(id) => <Select id={id} disabled><option>5x2 (5 dias de trabalho, 2 de folga)</option></Select>}</Field>
-          <Field label="Turno padrão" error={errors.default_shift_id?.message} hint={!storeId ? 'Escolha a loja primeiro.' : shifts.length === 0 ? 'Cadastre turnos para esta loja primeiro.' : undefined}>
+          <Field label="Turno padrão" required error={errors.default_shift_id?.message} hint={!storeId ? 'Escolha a loja primeiro.' : shifts.length === 0 ? 'Cadastre turnos para esta loja primeiro.' : undefined}>
             {(id) => (
               <Select id={id} disabled={!storeId} {...form.register('default_shift_id')}>
                 <option value="">Selecione…</option>
@@ -229,7 +230,7 @@ export function EmployeeForm({
               {shifts.map((s) => <Checkbox key={s.id} value={s.id} label={s.name} {...form.register('allowed_shift_ids')} />)}
             </div>
           </fieldset>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Data de admissão">{(id) => <Input id={id} type="date" {...form.register('admission_date')} />}</Field>
             <Field label="Telefone">{(id) => <Input id={id} {...form.register('phone')} />}</Field>
             <Field label="Perfil de regras de descanso">
@@ -253,10 +254,10 @@ export function EmployeeForm({
       </details>
 
       {error && <ErrorBox message={error} />}
-      <div className="flex justify-end gap-2">
+      <ModalActions>
         <Button onClick={onCancel}>Cancelar</Button>
         <Button type="submit" variant="primary" loading={form.formState.isSubmitting}>Salvar funcionário</Button>
-      </div>
+      </ModalActions>
     </form>
   )
 }

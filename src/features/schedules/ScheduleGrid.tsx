@@ -190,7 +190,7 @@ export function ScheduleGrid(p: GridProps) {
       <table className="w-full border-separate border-spacing-0 text-body" aria-label="Escala de trabalho">
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 top-0 z-30 min-w-[210px] border-b border-r border-line bg-surface px-3 py-2 text-left text-caption font-semibold uppercase tracking-wide text-muted-strong">
+            <th scope="col" className="sticky left-0 top-0 z-30 min-w-[132px] sm:min-w-[210px] border-b border-r border-line bg-surface px-3 py-2 text-left text-caption font-semibold uppercase tracking-wide text-muted-strong">
               Funcionário
             </th>
             {p.days.map((d) => {
@@ -266,8 +266,8 @@ export function ScheduleGrid(p: GridProps) {
                     return (
                       <tr key={emp.id} className="group">
                         <th scope="row" className="sticky left-0 z-10 border-b border-r border-line bg-white px-3 py-1.5 text-left group-hover:bg-surface">
-                          <span className="block max-w-[200px] truncate font-medium" title={emp.name}>{emp.name}</span>
-                          <span className="block max-w-[200px] truncate text-caption font-normal text-muted-strong" title={emp.role}>{emp.role}</span>
+                          <span className="block max-w-[116px] truncate font-medium sm:max-w-[200px]" title={emp.name}>{emp.name}</span>
+                          <span className="block max-w-[116px] truncate text-caption font-normal sm:max-w-[200px] text-muted-strong" title={emp.role}>{emp.role}</span>
                         </th>
                         {p.days.map((d) => {
                           const e = entryMap.get(`${emp.id}|${d}`)

@@ -124,3 +124,44 @@ body {
     border: none !important;
   }
 }
+
+/* Listas no celular: cada linha da tabela vira um bloco legível (rótulo vem de data-label) */
+@media (max-width: 639px) {
+  .table-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table-cards,
+  .table-cards tbody {
+    display: block;
+  }
+  .table-cards tbody tr {
+    position: relative;
+    display: block;
+    padding: 0.75rem 3.5rem 0.75rem 0.75rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .table-cards tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .table-cards tbody td {
+    display: block;
+    padding: 0.125rem 0;
+    border: 0;
+  }
+  .table-cards tbody td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--color-muted-strong);
+  }
+  .table-cards tbody td[data-label] > * {
+    vertical-align: top;
+  }
+  .table-cards tbody td[data-actions] {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+}

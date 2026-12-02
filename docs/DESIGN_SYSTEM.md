@@ -77,3 +77,12 @@ Formulário à esquerda; à direita, painel `ink` com a chamada e o desenho da e
 
 ## Documentos exportados
 Fundo branco: marca JB, empresa em versalete, título grande e selo de situação; filete fino com traço amarelo; linha de informações com divisórias. Tabelas com cabeçalho preto (domingo em amarelo), só linhas horizontais, horário em negrito e folga em segundo plano; cor de fundo só para férias, afastamento, indisponível e conflito. Seções e setores com barra amarela à esquerda. PDF e PNG seguem o mesmo desenho. Rodapé com legenda, data de emissão, versão, status, aprovador e "Página x de y". Escala não aprovada recebe selo e marca d'água com o status. Legível em preto e branco (texto + fundo suave).
+
+## Padrões de operação (2026-12-02)
+- **Campo obrigatório**: `Field required` mostra `*` (só visual, via CSS) e liga `aria-required`. Formulários longos avisam "Campos com * são obrigatórios".
+- **`ActionBar`**: barra presa ao rodapé da área de conteúdo com o próximo passo (Continuar, Salvar agora, Salvar cobertura) e o estado de salvamento.
+- **`ModalActions`**: Cancelar/Salvar sempre visíveis no rodapé de formulários longos dentro de `Modal`.
+- **Listas no celular**: `tableCls.cards` (classe `table-cards`) transforma cada linha em bloco; células usam `data-label` e a de ações `data-actions`.
+- **Escala no celular**: leitura **por dia** (`DayList`): seletor de dias, quem trabalha primeiro (por horário), quem está fora depois, conflitos escritos na linha; a tabela continua disponível em "Tabela".
+- **Ajuda contextual** discreta (linha branca recolhível) para não competir com a ação principal.
+- **Menu agrupado**: Operação (Visão geral, Escalas), Cadastros (Lojas, Turnos, Funcionários — ordem de preparação), Apoio.

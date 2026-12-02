@@ -89,3 +89,23 @@ Data: 2026-11-28. Método: inspeção do código e capturas reais do app (`docs/
 | D1–D4 | ✅ Tokens, 20+ componentes, esqueletos, toasts; contraste corrigido | `index.css`, `components/ui` |
 
 Evidências: capturas em `docs/screenshots/antes` e `docs/screenshots/depois`; exemplos reais de exportação em `docs/exemplos-exportacao`; relatórios do axe em `docs/screenshots/depois/axe.txt`.
+
+## Revisão de 2026-12-02 (operação e celular)
+
+### Problemas encontrados
+| # | Problema |
+|---|---|
+| R1 | Celular: Nova escala e Exportar com conteúdo **cortado na lateral** (grade CSS sem `minmax(0,…)`); o teste de responsividade não pegava porque só media a página, não a área que rola. |
+| R2 | Celular: a escala era a tabela inteira comprimida, com a coluna de nomes ocupando metade da tela. |
+| R3 | Próximo passo escondido: Continuar e Salvar ficavam no fim da página; alterações não salvas só num aviso no topo. |
+| R4 | Campos obrigatórios não marcados; botão Gerar desabilitado sem dizer por quê. |
+| R5 | Detalhe da loja: datas em formato técnico (`2027-02-01`), situação em minúsculas, escalas **excluídas** listadas, sem indicação do que falta preparar. |
+| R6 | Cobertura: salvar no fim da página, sem aviso ao sair com alterações, posto repetido ignorado em silêncio. |
+| R7 | Lojas: botões Editar/Inativar soltos em cada linha (padrão diferente das demais listas); sem confirmação visual ao salvar loja ou turno. |
+| R8 | Listas no celular cortavam colunas. |
+| R9 | Ajuda "Como preencher" em bloco amarelo grande disputando atenção com a ação principal. |
+| R10 | Jargão ("pessoa-dias", "capacidade × necessidade"). |
+| R11 | Botões só com ícone no topo da escala no celular. |
+
+### Corrigido
+Todos os itens acima; detalhes em `DESIGN_SYSTEM.md` (Padrões de operação). O teste de responsividade agora mede também a área de conteúdo e cobre Lojas, Turnos e o assistente.

@@ -79,8 +79,8 @@ function ShiftForm({ shift, defaultStore, stores, onDone, onCancel }: { shift: S
       })}
     >
       <Alert tone="info">O turno começa e termina no mesmo dia (não atravessa a meia-noite).</Alert>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Loja" error={errors.store_id?.message}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Loja" required error={errors.store_id?.message}>
           {(id) => (
             <Select id={id} disabled={!!shift} {...form.register('store_id')}>
               <option value="">Selecione…</option>
@@ -88,16 +88,16 @@ function ShiftForm({ shift, defaultStore, stores, onDone, onCancel }: { shift: S
             </Select>
           )}
         </Field>
-        <Field label="Nome do turno" hint="Ex.: Abertura, Intermediário, Fechamento." error={errors.name?.message}>{(id) => <Input id={id} {...form.register('name')} />}</Field>
-        <Field label="Entrada" error={errors.start_time?.message}>{(id) => <Input id={id} type="time" {...form.register('start_time')} />}</Field>
-        <Field label="Saída" error={errors.end_time?.message}>{(id) => <Input id={id} type="time" {...form.register('end_time')} />}</Field>
-        <Field label="Intervalo (minutos)" hint="Almoço/descanso. Ex.: 60." error={errors.break_minutes?.message}>{(id) => <Input id={id} type="number" {...form.register('break_minutes')} />}</Field>
-        <div className="flex flex-col justify-end text-sm">
+        <Field label="Nome do turno" required hint="Ex.: Abertura, Intermediário, Fechamento." error={errors.name?.message}>{(id) => <Input id={id} {...form.register('name')} />}</Field>
+        <Field label="Entrada" required error={errors.start_time?.message}>{(id) => <Input id={id} type="time" {...form.register('start_time')} />}</Field>
+        <Field label="Saída" required error={errors.end_time?.message}>{(id) => <Input id={id} type="time" {...form.register('end_time')} />}</Field>
+        <Field label="Intervalo (minutos)" required hint="Almoço/descanso. Ex.: 60." error={errors.break_minutes?.message}>{(id) => <Input id={id} type="number" {...form.register('break_minutes')} />}</Field>
+        <div className="flex flex-col justify-end text-body">
           <span className="text-muted">Jornada líquida (saída − entrada − intervalo)</span>
-          <strong className="text-lg" data-testid="net-preview">{net.text}</strong>
+          <strong className="text-heading" data-testid="net-preview">{net.text}</strong>
         </div>
       </div>
-      {net.error && <p role="alert" className="text-sm text-danger-fg">{net.error}</p>}
+      {net.error && <p role="alert" className="text-body text-danger-fg">{net.error}</p>}
       {error && <ErrorBox message={error} />}
       <div className="flex justify-end gap-2">
         <Button onClick={onCancel}>Cancelar</Button>
@@ -180,7 +180,7 @@ export function ShiftsPage() {
       )}
       {rows.length > 0 && (
         <div className={tableCls.wrap}>
-          <table className={tableCls.table}>
+          <table className={`${tableCls.table} ${tableCls.cards}`}>
             <thead>
               <tr>{['Turno', 'Horário', 'Intervalo', 'Jornada líquida', 'Situação', ''].map((h, i) => <th key={i} className={tableCls.th}>{h || <span className="sr-only">Ações</span>}</th>)}</tr>
             </thead>
@@ -195,10 +195,10 @@ export function ShiftsPage() {
                     {s.start_time.slice(0, 5)} – {s.end_time.slice(0, 5)}
                     <DayBar start={s.start_time} end={s.end_time} />
                   </td>
-                  <td className={`${tableCls.td} num`}>{s.break_minutes} min</td>
-                  <td className={`${tableCls.td} num font-semibold`}>{formatDuration(s.net_minutes)}</td>
+                  <td data-label="Intervalo" className={`${tableCls.td} num`}>{s.break_minutes} min</td>
+                  <td data-label="Jornada líquida" className={`${tableCls.td} num font-semibold`}>{formatDuration(s.net_minutes)}</td>
                   <td className={tableCls.td}><Badge dot tone={s.active ? 'ok' : 'neutral'}>{s.active ? 'Ativo' : 'Inativo'}</Badge></td>
-                  <td className={`${tableCls.td} text-right`}>
+                  <td data-actions className={`${tableCls.td} text-right`}>
                     <Menu
                       label={`Ações do turno ${s.name} (${storeName(s.store_id)})`}
                       trigger={<MoreHorizontal className="size-5" aria-hidden />}
@@ -222,7 +222,7 @@ export function ShiftsPage() {
             defaultStore={storeF}
             stores={lookups.stores.filter((s) => s.active)}
             onCancel={() => setEditing(null)}
-            onDone={() => { setEditing(null); void q.reload(); void lookups.reload() }}
+            onDone={() => { setEditing(null); toast.success('Turno salvo'); void q.reload(); void lookups.reload() }}
           />
         )}
       </Modal>

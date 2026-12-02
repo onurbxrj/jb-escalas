@@ -10,10 +10,12 @@ import { isMovable, paintCell, swapCells } from '@/domain/scheduling/manual'
 import type { CellRef } from '@/domain/scheduling/manual'
 import type { Entry, ScheduleContext } from '@/domain/scheduling/types'
 import type { ValidationResult } from '@/domain/validation/validateSchedule'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { BrushBar } from './BrushBar'
 import { CellDrawer } from './CellDrawer'
 import type { ApplyOptions } from './CellDrawer'
 import { CoveragePanel } from './CoveragePanel'
+import { DayList } from './DayList'
 import { Legend, SHIFT_BAR, ScheduleGrid } from './ScheduleGrid'
 import type { Density, GridEmployee } from './ScheduleGrid'
 
@@ -64,6 +66,10 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
   const [dayDetail, setDayDetail] = useState<DateStr | null>(null)
   const [brush, setBrush] = useState('select')
   const toast = useToast()
+  const isPhone = useMediaQuery('(max-width: 639px)')
+  const [phoneView, setPhoneView] = useState<'dia' | 'tabela'>('dia')
+  const [phoneDay, setPhoneDay] = useState<DateStr | null>(null)
+  const byDay = isPhone && phoneView === 'dia'
   const [filtersOpen, setFiltersOpen] = useState(false)
 
   const days = view === 'mes' ? allDays : allDays.slice(week * 7, week * 7 + 7)
@@ -119,6 +125,7 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
   const periodLabel = view === 'semana' ? `${WEEKDAY_SHORT[weekdayMon0(first)]} ${dm(first)} a ${WEEKDAY_SHORT[weekdayMon0(last)]} ${dm(last)}` : `${month} de ${p.periodStart.slice(0, 4)}`
   const selectedEntry = selected ? p.entries.find((e) => e.employeeId === selected.employeeId && e.date === selected.date) : undefined
 
+  const day = phoneDay && days.includes(phoneDay) ? phoneDay : days.includes(p.today) ? p.today : first
   const visible = new Set(filtered.map((e) => e.id))
   const minutes = p.entries.reduce((sum, e) => (e.kind === 'trabalho' && visible.has(e.employeeId) && e.date >= first && e.date <= last && e.start !== undefined && e.end !== undefined ? sum + e.end - e.start - (e.breakMinutes ?? 0) : sum), 0)
   const open = shownSummary.days.reduce((sum, d) => sum + d.byDepartment.reduce((s, x) => s + x.missing, 0), 0) + [...peakByDate.values()].reduce((s, n) => s + n, 0)
@@ -134,9 +141,9 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
       <div className="no-print rounded-card border border-line bg-white shadow-card">
       <dl className="grid grid-cols-2 border-b border-line sm:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="px-4 py-3">
+          <div key={s.label} className="px-4 py-2 sm:py-3">
             <dt className="text-caption text-muted-strong">{s.label}</dt>
-            <dd className={`num text-title font-bold ${s.tone ?? ''}`}>{s.value}</dd>
+            <dd className={`num text-heading font-bold sm:text-title ${s.tone ?? ''}`}>{s.value}</dd>
           </div>
         ))}
       </dl>
@@ -161,8 +168,9 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
             <Button size="sm" onClick={() => setWeek(startWeek)}>Hoje</Button>
           )}
         </div>
-        <Segmented label="Visualização" value={view} onChange={setView} options={[{ value: 'semana', label: 'Semanal' }, { value: 'mes', label: 'Mensal' }]} />
-        <Segmented label="Densidade" value={density} onChange={setDensity} options={[{ value: 'compact', label: 'Compacto' }, { value: 'detailed', label: 'Detalhado' }]} />
+        {isPhone && <Segmented label="Leitura da escala" value={phoneView} onChange={setPhoneView} options={[{ value: 'dia', label: 'Por dia' }, { value: 'tabela', label: 'Tabela' }]} />}
+        {!byDay && <><Segmented label="Visualização" value={view} onChange={setView} options={[{ value: 'semana', label: 'Semanal' }, { value: 'mes', label: 'Mensal' }]} />
+        <Segmented label="Densidade" value={density} onChange={setDensity} options={[{ value: 'compact', label: 'Compacto' }, { value: 'detailed', label: 'Detalhado' }]} /></>}
         <Button size="sm" className="sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
           Filtros{deptF !== 'all' || empF !== 'all' ? ' (ativos)' : ''}
         </Button>
@@ -183,6 +191,9 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
       </div>
       </div>
 
+      {byDay ? (
+        <DayList employees={filtered} entries={p.entries} days={days} day={day} onDay={setPhoneDay} conflicts={p.validation.conflicts} holidays={p.holidays} today={p.today} deficitByDate={deficitByDate} peakByDate={peakByDate} shiftNames={shiftNames} shiftBars={shiftBars} dirtyKeys={p.dirtyKeys} onCell={p.edit ? onCell : undefined} />
+      ) : (
       <ScheduleGrid
         employees={filtered}
         entries={p.entries}
@@ -205,12 +216,14 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
         dirtyKeys={p.dirtyKeys}
         onDayClick={(d) => setDayDetail(d)}
       />
+      )}
       <div className="space-y-1">
         <Legend shifts={shiftLegend.filter((s) => s.used)} />
         {(p.rangeStart !== p.periodStart || p.rangeEnd !== p.periodEnd) && (
           <p className="text-caption text-muted-strong">Dias esmaecidos estão fora do período escolhido: a escala é gerada em semanas completas para validar a transição entre semanas e meses.</p>
         )}
-        {p.edit && <p className="text-caption text-muted-strong">Clique em uma célula para editar, arraste para mover ou use o pincel. Um ponto escuro indica alteração ainda não salva.</p>}
+        {p.edit && byDay && <p className="text-caption text-muted-strong">Toque em uma pessoa para editar o dia dela.</p>}
+        {p.edit && !byDay && <p className="text-caption text-muted-strong">Clique em uma célula para editar, arraste para mover ou use o pincel. Um ponto escuro indica alteração ainda não salva.</p>}
       </div>
 
       <CoveragePanel summary={shownSummary} peaks={shownPeaks.filter((c) => deptF === 'all' || p.deptName(c.departmentId) === deptF)} deptName={p.deptName} shiftName={(id) => shiftNames.get(id) ?? id} selectedDay={dayDetail} onSelectDay={setDayDetail} />

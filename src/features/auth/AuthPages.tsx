@@ -139,7 +139,7 @@ export function ForgotPasswordPage() {
   return (
     <Shell title="Recuperar senha" subtitle="Enviaremos um link para o seu e-mail.">
       {sent ? (
-        <p className="text-sm">Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha.</p>
+        <p className="text-body">Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha.</p>
       ) : (
         <form
           className="space-y-3"
@@ -192,7 +192,7 @@ export function ResetPasswordPage() {
   return (
     <Shell title="Criar nova senha">
       {!session ? (
-        <p className="text-sm">Abra o link enviado por e-mail para redefinir a senha.</p>
+        <p className="text-body">Abra o link enviado por e-mail para redefinir a senha.</p>
       ) : (
         <form
           className="space-y-3"

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '@/app/auth'
 import {
+  ActionBar,
   Alert,
   Badge,
   Button,
@@ -242,12 +243,12 @@ export function NewSchedulePage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader icon={CalendarPlus} title="Nova escala" subtitle="Em três passos: configure, confira e finalize." />
+      <PageHeader icon={CalendarPlus} title="Nova escala" subtitle={step === 0 || !result ? 'Em três passos: configure, confira e finalize.' : `${stores.find((s) => s.id === storeId)?.name ?? ''} · ${dmy(start)} a ${dmy(end)} · ${active.length} ${active.length === 1 ? 'pessoa' : 'pessoas'}`} />
       {step === 0 && <PageHelp topic="escalas" />}
       <ol className="flex flex-wrap gap-2 text-body" aria-label="Etapas">
         {STEPS.map((s, i) => (
           <li key={s} aria-current={i === step ? 'step' : undefined} className={`flex items-center gap-2 rounded-full px-3 py-1 ${i === step ? 'bg-ink font-semibold text-white' : i < step ? 'bg-brand-soft text-ink' : 'bg-surface-2 text-muted-strong'}`}>
-            <span className="num flex size-5 items-center justify-center rounded-full bg-white/20 text-caption">{i < step ? <Check className="size-3" aria-hidden /> : i + 1}</span> {s}
+            <span className="num flex size-5 items-center justify-center rounded-full bg-white/20 text-caption">{i < step ? <Check className="size-3" aria-hidden /> : i + 1}</span> <span className={i === step ? '' : 'max-sm:sr-only'}>{s}</span>
           </li>
         ))}
       </ol>
@@ -255,10 +256,10 @@ export function NewSchedulePage() {
 
       {/* ETAPA 1 — CONFIGURAR */}
       {step === 0 && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(320px,420px)_1fr]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)]">
           <Card className="space-y-4">
             <h2 className="text-heading font-semibold">Loja e período</h2>
-            <Field label="Loja">
+            <Field label="Loja" required>
               {(id) => (
                 <Select id={id} value={storeId} onChange={(e) => setStoreId(e.target.value)}>
                   <option value="">Selecione…</option>
@@ -272,8 +273,8 @@ export function NewSchedulePage() {
               ))}
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Data inicial">{(id) => <Input id={id} type="date" value={start} onChange={(e) => setStart(e.target.value)} />}</Field>
-              <Field label="Data final" error={periodError ?? undefined}>{(id) => <Input id={id} type="date" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
+              <Field label="Data inicial" required>{(id) => <Input id={id} type="date" value={start} onChange={(e) => setStart(e.target.value)} />}</Field>
+              <Field label="Data final" required error={periodError ?? undefined}>{(id) => <Input id={id} type="date" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
             </div>
             {full && (full.start !== start || full.end !== end) && <p className="text-caption text-muted-strong">A escala é gerada em semanas completas ({dmy(full.start)} a {dmy(full.end)}) para validar a transição entre semanas e meses.</p>}
             <Field label="Regime de escala">{(id) => <Select id={id} disabled><option>5x2 (5 dias de trabalho, 2 de folga)</option></Select>}</Field>
@@ -283,7 +284,7 @@ export function NewSchedulePage() {
             <Button className="w-full" disabled={!input || blocking || active.length === 0 || loading || generating} onClick={() => guard(startManual)}>
               Montar manualmente
             </Button>
-            <p className="text-caption text-muted-strong">Montar manualmente abre a escala em branco, com folga em todos os dias.</p>
+            <p className="text-caption text-muted-strong">{!storeId ? 'Escolha a loja para continuar.' : periodError ? 'Corrija o período para continuar.' : blocking ? 'Corrija os avisos em vermelho para continuar.' : 'Montar manualmente abre a escala em branco, com folga em todos os dias.'}</p>
           </Card>
 
           <div className="space-y-3">
@@ -302,12 +303,12 @@ export function NewSchedulePage() {
                   </dl>
                   <div className="flex flex-wrap items-center gap-2 text-body">
                     <span className="text-muted-strong">Regras:</span>
-                    {input.rules.map((r) => <Badge key={r.id} tone={r.rhValidated ? 'ok' : 'warn'}>{r.name}: {r.rhValidated ? 'validada pelo RH' : 'não validada'}</Badge>)}
+                    {input.rules.map((r) => <span key={r.id} className={`min-w-0 break-words font-medium ${r.rhValidated ? 'text-success-fg' : 'text-warn-fg'}`}>{r.name} ({r.rhValidated ? 'validada pelo RH' : 'não validada'})</span>)}
                   </div>
                   {sim && (
                     <p className="text-body text-muted-strong">
-                      Simulação: capacidade <strong className="num text-fg">{sim.capacityPersonDays}</strong> pessoa-dias × necessidade <strong className="num text-fg">{sim.demandPersonDays}</strong>
-                      {sim.balancePersonDays < 0 ? <> · <span className="font-semibold text-danger-fg">déficit {sim.deficitPersonDays}</span></> : <> · <span className="font-semibold text-success-fg">sobra {sim.balancePersonDays}</span></>}. É uma estimativa agregada; a viabilidade real é avaliada ao gerar.
+                      A equipe tem <strong className="num text-fg">{sim.capacityPersonDays}</strong> dias de trabalho por semana e a loja precisa de <strong className="num text-fg">{sim.demandPersonDays}</strong>
+                      {sim.balancePersonDays < 0 ? <> · <span className="font-semibold text-danger-fg">faltam {sim.deficitPersonDays}</span></> : <> · <span className="font-semibold text-success-fg">sobram {sim.balancePersonDays}</span></>}. É uma estimativa; o resultado real aparece ao gerar.
                     </p>
                   )}
                 </Card>
@@ -372,6 +373,11 @@ export function NewSchedulePage() {
                 {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
                 <span className="text-body text-muted-strong">Clique em uma célula para ajustar; o impacto é recalculado na hora.</span>
               </div>
+              {(validation.conflicts.length > 0 || missingTotal > 0) && (
+                <Alert tone={validation.conflicts.length > 0 ? 'danger' : 'warn'} title={[validation.conflicts.length > 0 && `${validation.conflicts.length} ${validation.conflicts.length === 1 ? 'conflito de regra' : 'conflitos de regra'}`, missingTotal > 0 && `${missingTotal} ${missingTotal === 1 ? 'vaga em aberto' : 'vagas em aberto'}`].filter(Boolean).join(' e ')}>
+                  {validation.conflicts.length > 0 ? 'Conflitos impedem a aprovação; você ainda pode salvar como rascunho.' : 'Para aprovar, será preciso justificar.'} <a href="#diagnostico" className="font-semibold underline">Ver o que corrigir</a>
+                </Alert>
+              )}
               <ScheduleWorkspace
                 employees={gridEmployees}
                 entries={entries}
@@ -396,13 +402,13 @@ export function NewSchedulePage() {
                 }}
               />
               <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} peaks={validation.peaks} warnings={shownWarnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />
-              <div className="flex flex-wrap justify-between gap-2">
+              <ActionBar>
                 <div className="flex gap-2">
                   <Button onClick={() => guard(() => { setResult(null); reset([]); setStep(0) })}>Voltar</Button>
                   {result.status !== 'manual' && <Button loading={generating} onClick={() => guard(() => void generate())}>Gerar novamente</Button>}
                 </div>
                 <Button variant="primary" onClick={() => setStep(2)}>Continuar</Button>
-              </div>
+              </ActionBar>
             </>
           )}
         </div>
@@ -410,7 +416,7 @@ export function NewSchedulePage() {
 
       {/* ETAPA 3 — FINALIZAR */}
       {step === 2 && result && validation && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="space-y-3">
             <h2 className="text-heading font-semibold">Resumo</h2>
             <dl className="space-y-2 text-body">
