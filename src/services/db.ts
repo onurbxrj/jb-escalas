@@ -172,5 +172,20 @@ export const listProfiles = async () => unwrap(await supabase.from('profiles').s
 export const listAccess = async () => unwrap(await supabase.from('user_store_access').select('*'))
 export const setProfile = async (id: string, v: { role: 'admin' | 'manager'; active: boolean }) =>
   unwrap(await supabase.from('profiles').update(v).eq('id', id).select())
+export interface NewUser {
+  email: string
+  password: string
+  full_name: string
+  role: 'admin' | 'manager'
+  store_ids: string[]
+}
+/** Cria o usuário pela função do servidor (exige administrador); a chave secreta nunca vem ao navegador. */
+export async function createUser(v: NewUser) {
+  const { error } = await supabase.functions.invoke('create-user', { body: v })
+  if (!error) return
+  const res: unknown = (error as { context?: unknown }).context
+  const body = res instanceof Response ? ((await res.json().catch(() => null)) as { error?: string } | null) : null
+  throw new Error(body?.error ?? 'Não foi possível criar o usuário. Verifique a conexão e tente de novo.')
+}
 export const setAccess = async (userId: string, storeIds: string[]) =>
   unwrap(await supabase.rpc('set_user_store_access', { p_user: userId, p_stores: storeIds }))

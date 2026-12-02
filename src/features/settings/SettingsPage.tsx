@@ -4,13 +4,14 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { useAuth } from '@/app/auth'
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Select, TableSkeleton, Textarea, tableCls } from '@/components/ui'
+import { Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Select, TableSkeleton, Textarea, tableCls, useToast } from '@/components/ui'
 import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { todayInSaoPaulo } from '@/lib/today'
 import { friendlyError } from '@/lib/supabase'
 import {
   addHoliday,
+  createUser,
   listHolidays,
   removeHoliday,
   listAccess,
@@ -25,7 +26,7 @@ import {
   setAccess,
   setProfile,
 } from '@/services/db'
-import type { WorkRuleRow } from '@/services/db'
+import type { ProfileRow, Store, WorkRuleRow } from '@/services/db'
 
 const ruleSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome do perfil.'),
@@ -225,15 +226,95 @@ function CatalogTab({ kind, isAdmin }: { kind: 'setores' | 'funcoes'; isAdmin: b
   )
 }
 
+const userSchema = z.object({
+  full_name: z.string().trim().min(1, 'Informe o nome.'),
+  email: z.email('Informe um e-mail válido.'),
+  password: z.string().min(10, 'Use ao menos 10 caracteres.'),
+  role: z.enum(['manager', 'admin']),
+  store_ids: z.array(z.string()),
+})
+type UserValues = z.infer<typeof userSchema>
+
+function UserForm({ stores, onDone, onCancel }: { stores: Store[]; onDone: () => void; onCancel: () => void }) {
+  const [error, setError] = useState<string | null>(null)
+  const form = useForm<UserValues>({ resolver: zodResolver(userSchema), defaultValues: { full_name: '', email: '', password: '', role: 'manager', store_ids: [] } })
+  const { errors, isSubmitting } = form.formState
+  const role = form.watch('role')
+  return (
+    <form
+      noValidate
+      className="space-y-3"
+      onSubmit={form.handleSubmit(async (v) => {
+        setError(null)
+        try {
+          await createUser({ ...v, store_ids: v.role === 'manager' ? v.store_ids : [] })
+          onDone()
+        } catch (e) {
+          setError(friendlyError(e))
+        }
+      })}
+    >
+      {error && <ErrorBox message={error} />}
+      <Field label="Nome" error={errors.full_name?.message}>{(id) => <Input id={id} {...form.register('full_name')} />}</Field>
+      <Field label="E-mail" error={errors.email?.message}>{(id) => <Input id={id} type="email" autoComplete="off" {...form.register('email')} />}</Field>
+      <Field label="Senha inicial" error={errors.password?.message} hint="Ao menos 10 caracteres. Entregue à pessoa por um meio seguro.">{(id) => <Input id={id} type="password" autoComplete="new-password" {...form.register('password')} />}</Field>
+      <Field label="Perfil">
+        {(id) => (
+          <Select id={id} {...form.register('role')}>
+            <option value="manager">Gestor de loja</option>
+            <option value="admin">Administrador</option>
+          </Select>
+        )}
+      </Field>
+      {role === 'manager' && (
+        <fieldset className="space-y-1">
+          <legend className="mb-1 text-body font-medium">Lojas liberadas</legend>
+          {stores.map((s) => <Checkbox key={s.id} value={s.id} label={s.name} {...form.register('store_ids')} />)}
+        </fieldset>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onCancel}>Cancelar</Button>
+        <Button type="submit" variant="primary" loading={isSubmitting}>Criar usuário</Button>
+      </div>
+    </form>
+  )
+}
+
+type ProfileChange = { profile: ProfileRow; role: 'admin' | 'manager'; active: boolean }
+
 function UsersTab() {
+  const toast = useToast()
+  const { profile: me } = useAuth()
+  const [creating, setCreating] = useState(false)
+  const [pending, setPending] = useState<ProfileChange | null>(null)
+  const [saving, setSaving] = useState(false)
   const q = useAsync(async () => ({ profiles: await listProfiles(), access: await listAccess(), stores: await listStores() }), [])
   const [error, setError] = useState<string | null>(null)
+  async function apply() {
+    if (!pending) return
+    setSaving(true)
+    setError(null)
+    try {
+      await setProfile(pending.profile.id, { role: pending.role, active: pending.active })
+      // mudou o próprio acesso: recarrega para o menu e as permissões acompanharem
+      if (pending.profile.id === me?.id) return window.location.reload()
+      void q.reload()
+    } catch (x) {
+      setError(friendlyError(x))
+    } finally {
+      setSaving(false)
+      setPending(null)
+    }
+  }
   if (q.loading) return <TableSkeleton rows={3} cols={3} />
   if (q.error || !q.data) return <ErrorBox message={q.error ?? 'Erro ao carregar usuários.'} />
   const { profiles, access, stores } = q.data
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">Novos usuários são criados no painel do Supabase (Authentication → Users) e aparecem aqui como gestores sem acesso. Defina o perfil e as lojas liberadas.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-body text-muted-strong">Crie usuários, defina o perfil e as lojas liberadas de cada gestor.</p>
+        <Button variant="primary" onClick={() => setCreating(true)}>Novo usuário</Button>
+      </div>
       {error && <ErrorBox message={error} />}
       {profiles.length === 0 && <EmptyState title="Nenhum usuário" />}
       {profiles.map((p) => {
@@ -242,11 +323,11 @@ function UsersTab() {
           <Card key={p.id}>
             <div className="flex flex-wrap items-center gap-3">
               <strong className="mr-auto">{p.full_name || p.id}</strong>
-              <Select aria-label={`Perfil de ${p.full_name}`} className="w-auto" value={p.role} onChange={async (e) => { try { await setProfile(p.id, { role: e.target.value as 'admin' | 'manager', active: p.active }); void q.reload() } catch (x) { setError(friendlyError(x)) } }}>
+              <Select aria-label={`Perfil de ${p.full_name}`} className="w-auto" value={p.role} onChange={(e) => setPending({ profile: p, role: e.target.value as 'admin' | 'manager', active: p.active })}>
                 <option value="manager">Gestor de loja</option>
                 <option value="admin">Administrador</option>
               </Select>
-              <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={p.active} onChange={async (e) => { try { await setProfile(p.id, { role: p.role as 'admin' | 'manager', active: e.target.checked }); void q.reload() } catch (x) { setError(friendlyError(x)) } }} /> Ativo</label>
+              <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={p.active} onChange={(e) => setPending({ profile: p, role: p.role as 'admin' | 'manager', active: e.target.checked })} /> Ativo</label>
             </div>
             {p.role === 'manager' && (
               <div className="mt-2 flex flex-wrap gap-3 text-sm">
@@ -260,6 +341,18 @@ function UsersTab() {
           </Card>
         )
       })}
+      <Modal open={creating} title="Novo usuário" onClose={() => setCreating(false)}>
+        <UserForm stores={stores.filter((s) => s.active)} onCancel={() => setCreating(false)} onDone={() => { setCreating(false); toast.success('Usuário criado'); void q.reload() }} />
+      </Modal>
+      <ConfirmDialog
+        open={pending !== null}
+        title="Alterar acesso"
+        message={pending && `${pending.profile.full_name || 'Usuário'} passará a ser ${pending.role === 'admin' ? 'Administrador' : 'Gestor de loja'}, ${pending.active ? 'ativo' : 'inativo (sem acesso)'}.`}
+        confirmLabel="Alterar acesso"
+        loading={saving}
+        onCancel={() => setPending(null)}
+        onConfirm={() => void apply()}
+      />
     </div>
   )
 }
