@@ -6,16 +6,19 @@ import type {
   Entry,
   GenerationInput,
   GenerationResult,
+  Peak,
+  PeakCell,
   ScheduleContext,
   Violation,
   Warning,
   WorkRule,
 } from '@/domain/scheduling/types'
+import { peakMissing } from '@/domain/validation/peaks'
 import type { DateRange } from '@/domain/validation/validateSchedule'
 import { supabase } from '@/lib/supabase'
-import { listStoreHours, unwrap } from './db'
+import { listPeaks, listStoreHours, unwrap } from './db'
 import type { EmployeeRow, ScheduleRow } from './db'
-import { toAbsence, toCoverage, toEmployee, toEntry, toRule, toShift, toStoreHour } from './mappers'
+import { toAbsence, toCoverage, toEmployee, toEntry, toPeak, toRule, toShift, toStoreHour } from './mappers'
 
 export const HISTORY_DAYS = 21
 
@@ -75,12 +78,13 @@ export async function buildGenerationInput(
   opts: { excludeEmployeeIds?: string[]; maxIterations?: number } = {},
 ): Promise<LoadedInput> {
   const range = expandToFullWeeks(periodStart, periodEnd)
-  const [empRows, shiftRows, covRows, ruleRows, hourRows] = await Promise.all([
+  const [empRows, shiftRows, covRows, ruleRows, hourRows, peakRows] = await Promise.all([
     supabase.from('employees').select('*').eq('store_id', storeId).then(unwrap),
     supabase.from('shifts').select('*').eq('store_id', storeId).eq('active', true).then(unwrap),
     supabase.from('coverage_requirements').select('*').eq('store_id', storeId).then(unwrap),
     supabase.from('work_rules').select('*').eq('active', true).then(unwrap),
     listStoreHours(storeId),
+    listPeaks(storeId),
   ])
   const excluded = new Set(opts.excludeEmployeeIds ?? [])
   const employeeRows = empRows.filter((e) => !excluded.has(e.id))
@@ -107,6 +111,7 @@ export async function buildGenerationInput(
       absences: absRows.map(toAbsence),
       coverages: covRows.map(toCoverage),
       storeHours: hourRows.map(toStoreHour),
+      peaks: peakRows.map(toPeak),
       history,
       periodStart,
       periodEnd,
@@ -118,6 +123,7 @@ export async function buildGenerationInput(
 export interface ValidationSnapshot {
   conflicts: Violation[]
   deficits: Deficit[]
+  peaks: PeakCell[]
   warnings: Warning[]
 }
 
@@ -164,6 +170,7 @@ export async function saveGeneratedDraft(
         period_end: input.periodEnd,
         version,
         rules_snapshot: JSON.parse(JSON.stringify({ rules: input.rules, capturedAt: new Date().toISOString() })),
+        peaks_snapshot: JSON.parse(JSON.stringify(input.peaks ?? [])),
         generation_status: result.status,
       })
       .select('id')
@@ -176,7 +183,7 @@ export async function saveGeneratedDraft(
     await supabase.from('schedules').delete().eq('id', schedule.id) // não deixa rascunho vazio para trás
     throw e
   }
-  await persistValidation(schedule.id, { conflicts: result.conflicts, deficits: result.deficits, warnings: result.warnings })
+  await persistValidation(schedule.id, { conflicts: result.conflicts, deficits: result.deficits, peaks: result.peaks, warnings: result.warnings })
   return schedule.id
 }
 
@@ -188,7 +195,7 @@ export async function persistValidation(scheduleId: string, v: ValidationSnapsho
       .update({
         validation: JSON.parse(JSON.stringify(v)),
         hard_violation_count: v.conflicts.length,
-        deficit_count: v.deficits.reduce((s, d) => s + d.missing, 0),
+        deficit_count: v.deficits.reduce((s, d) => s + d.missing, 0) + peakMissing(v.peaks),
         validated_at: new Date().toISOString(),
       })
       .eq('id', scheduleId)
@@ -253,6 +260,7 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
       absences: absRows.map(toAbsence),
       coverages: covRows.map(toCoverage),
       storeHours: hourRows.map(toStoreHour),
+      peaks: (schedule.peaks_snapshot as Peak[] | null) ?? [], // o pico do momento em que foi gerada
       history,
     },
   }

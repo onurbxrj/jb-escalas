@@ -52,6 +52,10 @@ Botão "Novo usuário" (Edge Function `create-user`), confirmação ao mudar per
 ## Escala manual (2026-12-02)
 Montar manualmente, mover por painel ou arrastar, pincel de turnos, incluir e retirar funcionário em rascunho; a opção "Registrar também no cadastro" passa a funcionar no assistente. Verificado: typecheck, lint, `npm test` (172), `test:audit` (5), `test:db` (29), `test:e2e` (14), `test:visual` (13) e `build`.
 
+## Horários de pico (2026-12-02)
+Cadastro antes de gerar, motor, validação, grade, diagnóstico e relatório gerencial (migration 9). Verificado: typecheck, lint, `npm test` (193), `test:audit` (7, incluindo 57/57 casos plantados com pico), `test:db` (32), `test:e2e` (15), `test:visual` (13) e `build`.
+> Aplicar a migration 9 na nuvem **antes** de publicar esta versão: sem ela, Nova escala não carrega.
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).

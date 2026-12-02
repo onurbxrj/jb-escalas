@@ -128,6 +128,8 @@ export interface GridProps {
   density: Density
   /** déficit total por data (alerta operacional no cabeçalho do dia) */
   deficitByDate: Map<DateStr, number>
+  /** dias com horário de pico e quantas pessoas faltam neles */
+  peakByDate: Map<DateStr, number>
   collapsed: Set<string>
   onToggleDept: (dept: string) => void
   shiftNames: Map<string, string>
@@ -188,6 +190,8 @@ export function ScheduleGrid(p: GridProps) {
               const hol = p.holidays.get(d)
               const out = d < p.periodStart || d > p.periodEnd
               const miss = p.deficitByDate.get(d) ?? 0
+              const peak = p.peakByDate.get(d)
+              const peakText = peak === undefined ? '' : peak > 0 ? `Pico: faltam ${peak}` : 'Pico'
               const bg = isToday ? 'bg-info-soft' : hol ? 'bg-brand' : wd === 6 ? 'bg-brand-soft' : wd === 5 ? 'bg-surface-2' : 'bg-surface'
               return (
                 <th key={d} scope="col" className={`sticky top-0 z-20 border-b border-line px-1 py-1.5 text-center ${colMin} ${bg} ${out ? 'text-muted' : ''}`} title={hol ? `Feriado: ${hol}` : isToday ? 'Hoje' : undefined}>
@@ -196,7 +200,7 @@ export function ScheduleGrid(p: GridProps) {
                     disabled={!p.onDayClick}
                     onClick={() => p.onDayClick?.(d)}
                     className="w-full rounded-control px-1 hover:bg-black/5 disabled:cursor-default"
-                    aria-label={`${WEEKDAY_SHORT[wd]} ${dm(d)}${hol ? ' Feriado' : isToday ? ' Hoje' : ''}${miss ? ` Déficit ${miss}` : ''}. ${WEEKDAY_LABELS[wd]}${hol ? `, feriado: ${hol}` : ''}${miss ? `, faltam ${miss} funcionário(s)` : ''}`}
+                    aria-label={`${WEEKDAY_SHORT[wd]} ${dm(d)}${hol ? ' Feriado' : isToday ? ' Hoje' : ''}${miss ? ` Déficit ${miss}` : ''}${peakText ? ` ${peakText}` : ''}. ${WEEKDAY_LABELS[wd]}${hol ? `, feriado: ${hol}` : ''}${miss ? `, faltam ${miss} funcionário(s)` : ''}`}
                   >
                     <span className="block text-caption font-semibold uppercase">{WEEKDAY_SHORT[wd]}</span>{' '}
                     <span className="num block text-body font-semibold">{dm(d)}</span>{' '}
@@ -210,6 +214,9 @@ export function ScheduleGrid(p: GridProps) {
                       <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-warn-soft px-1.5 text-[11px] font-semibold text-warn-fg">
                         <AlertTriangle className="size-3" aria-hidden /> Déficit {miss}
                       </span>
+                    )}{' '}
+                    {peakText && (
+                      <span className={`mt-0.5 inline-flex items-center rounded-full px-1.5 text-[11px] font-semibold ${peak ? 'bg-warn-soft text-warn-fg' : 'bg-info-soft text-info-fg'}`}>{peakText}</span>
                     )}
                   </button>
                 </th>

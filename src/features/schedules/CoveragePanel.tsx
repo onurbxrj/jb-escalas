@@ -1,19 +1,43 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { WEEKDAY_SHORT, weekdayMon0, dm } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
+import { formatHHMM } from '@/domain/calculations/time'
 import { describeDeficit } from '@/domain/scheduling/insights'
 import type { CoverageSummary } from '@/domain/scheduling/insights'
-import { Alert, Card } from '@/components/ui'
+import type { PeakCell } from '@/domain/scheduling/types'
+import { Alert, Badge, Card } from '@/components/ui'
 
+
+function PeakList({ peaks, deptName }: { peaks: PeakCell[]; deptName: (id: string) => string }) {
+  if (peaks.length === 0) return null
+  return (
+    <section aria-label="Horários de pico" className="space-y-1">
+      <h3 className="font-semibold">Horários de pico</h3>
+      <ul className="space-y-1 text-body">
+        {peaks.map((c, i) => {
+          const missing = Math.max(0, c.required - c.assigned)
+          return (
+            <li key={i} className="flex flex-wrap items-center gap-2">
+              <span className="num">{WEEKDAY_SHORT[weekdayMon0(c.date)]} {dm(c.date)}, {formatHHMM(c.start)}–{formatHHMM(c.end)}</span> {deptName(c.departmentId)}: {c.assigned}/{c.required}
+              <Badge tone={missing ? 'warn' : 'ok'}>{missing ? `Faltam ${missing}` : 'Atendido'}</Badge>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
 
 export function CoveragePanel({
   summary,
+  peaks,
   deptName,
   shiftName,
   selectedDay,
   onSelectDay,
 }: {
   summary: CoverageSummary
+  peaks: PeakCell[]
   deptName: (id: string) => string
   shiftName: (id: string) => string
   selectedDay: DateStr | null
@@ -25,9 +49,10 @@ export function CoveragePanel({
 
   if (!hasRequirements) {
     return (
-      <Card>
-        <h2 className="mb-1 text-heading font-semibold">Cobertura operacional</h2>
+      <Card className="space-y-3">
+        <h2 className="text-heading font-semibold">Cobertura operacional</h2>
         <p className="text-body text-muted-strong">Nenhuma cobertura mínima foi configurada para esta loja. Configure em Lojas → Cobertura mínima para acompanhar o déficit.</p>
+        <PeakList peaks={peaks} deptName={deptName} />
       </Card>
     )
   }
@@ -85,6 +110,8 @@ export function CoveragePanel({
           </tbody>
         </table>
       </div>
+
+      <PeakList peaks={peaks} deptName={deptName} />
 
       {detail && (
         <section aria-label={`Detalhes de ${dm(detail.date)}`} className="rounded-control border border-line bg-surface p-3">

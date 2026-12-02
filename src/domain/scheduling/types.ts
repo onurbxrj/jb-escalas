@@ -72,6 +72,26 @@ export interface StoreHour {
   close: number | null
 }
 
+/** Horário de pico: mínimo de pessoas do setor de turno durante a janela inteira. Recorrente (weekday) OU de uma data. */
+export interface Peak {
+  departmentId: string
+  weekday: number | null
+  date: DateStr | null
+  start: number
+  end: number
+  minCount: number
+}
+
+/** Atendimento de um pico em uma data. */
+export interface PeakCell {
+  date: DateStr
+  departmentId: string
+  start: number
+  end: number
+  required: number
+  assigned: number
+}
+
 export type EntryKind = 'trabalho' | 'folga' | 'ferias' | 'afastamento' | 'indisponivel'
 
 export interface Entry {
@@ -135,6 +155,8 @@ export interface ScheduleContext {
   coverages: Coverage[]
   /** Horário da loja; ausente = não verificado. */
   storeHours?: StoreHour[]
+  /** Dias e horários de pico; ausente = nenhum. */
+  peaks?: Peak[]
   /** Entradas anteriores ao período (histórico aprovado), usadas só como contexto. */
   history: Entry[]
 }
@@ -163,6 +185,8 @@ export interface GenerationResult {
   entries: Entry[]
   conflicts: Violation[]
   deficits: Deficit[]
+  /** Atendimento dos horários de pico (required x assigned). */
+  peaks: PeakCell[]
   warnings: Warning[]
   /** Mensagens de diagnóstico em português. */
   diagnostics: string[]

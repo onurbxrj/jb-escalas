@@ -328,6 +328,60 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(page.getByRole('button', { name: /^Ações da escala/ })).toHaveCount(before - 1)
   })
 
+  test('horário de pico: cadastra antes de gerar, o sábado recebe a equipe e a falta aparece', async ({ page }) => {
+    await login(page, 'admin@demo.local')
+    const open = async () => {
+      await page.goto('/escalas/nova')
+      await page.getByLabel('Loja', { exact: true }).selectOption({ label: STORE })
+      await page.getByLabel('Data inicial').fill('2027-04-05')
+      await page.getByLabel('Data final').fill('2027-04-11')
+      await expect(page.getByText('Configuração carregada')).toBeVisible()
+    }
+    await open()
+    await page.getByRole('button', { name: 'Adicionar pico' }).click()
+    const item = page.getByRole('listitem', { name: 'Pico 1' })
+    await item.getByLabel('Pessoas').fill('5')
+    await expect(item.getByText(/pede 5, há 7 pessoas disponíveis/)).toBeVisible()
+
+    // horário impossível avisa; horário invertido bloqueia
+    await item.getByLabel('Até').fill('09:00')
+    await expect(item.getByText('O fim do pico deve ser depois do início.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'GERAR ESCALA' })).toBeDisabled()
+    await item.getByLabel('Até').fill('18:00')
+    await expect(item.getByText(/Nenhum turno cobre esse horário inteiro/)).toBeVisible()
+    await item.getByLabel('Até').fill('14:00')
+
+    await page.getByRole('button', { name: 'Salvar na loja' }).click()
+    await expect(page.getByText('Horários de pico salvos')).toBeVisible()
+    await open()
+    await expect(page.getByRole('listitem', { name: 'Pico 1' }).getByLabel('Pessoas')).toHaveValue('5')
+
+    await page.getByRole('button', { name: 'GERAR ESCALA' }).click()
+    await expect(page.getByText('Viável — cobertura atendida')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Horários de pico' }).getByText('5/5')).toBeVisible()
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await page.getByRole('button', { name: /Salvar como rascunho/ }).click()
+    await expect(page).toHaveURL(/\/escalas\/[0-9a-f-]{36}$/)
+
+    const savedUrl = page.url()
+
+    // mudar o pico da loja não muda a escala já gerada
+    await open()
+    await page.getByRole('listitem', { name: 'Pico 1' }).getByLabel('Pessoas').fill('9')
+    await page.getByRole('button', { name: 'Salvar na loja' }).click()
+    await expect(page.getByText('Horários de pico salvos')).toBeVisible()
+    await page.getByRole('button', { name: 'GERAR ESCALA' }).click()
+    await expect(page.getByText('Inviável (comprovado)')).toBeVisible()
+    await expect(page.getByText(/Faltam funcionários no pico de 10\/04/)).toBeVisible()
+    await page.goto(savedUrl)
+    await expect(page.getByRole('region', { name: 'Horários de pico' }).getByText('5/5')).toBeVisible()
+
+    await open()
+    await page.getByRole('listitem', { name: 'Pico 1' }).getByRole('button', { name: 'Remover' }).click()
+    await page.getByRole('button', { name: 'Salvar na loja' }).click()
+    await expect(page.getByText('Horários de pico salvos')).toBeVisible()
+  })
+
   test('monta escala manual: pincel, mover, arrastar, desfazer, salvar, retirar e incluir funcionário', async ({ page }) => {
     await login(page, 'admin@demo.local')
     await page.goto('/escalas/nova')

@@ -10,8 +10,8 @@ import { describe, expect, it } from 'vitest'
 import { generateSchedule } from '../engine'
 import { makeRule, makeShift } from '../fixtures'
 import type { Employee, GenerationInput } from '../types'
-import { days, dow, oracleMissing, oracleViolations, plusDays } from './oracle'
-import { START, plantedScenario, randomScenario, rng } from './scenarios'
+import { days, dow, oracleMissing, oraclePeakMissing, oracleViolations, plusDays } from './oracle'
+import { START, peaksFrom, plantedScenario, randomScenario, rng, withRandomPeaks } from './scenarios'
 
 const report: string[] = []
 const log = (s: string) => report.push(s)
@@ -30,7 +30,10 @@ function checkInvariants(input: GenerationInput, rule = input.rules[0]!) {
   const missing = oracleMissing(input, r.entries, r.rangeStart, r.rangeEnd)
   const reported = r.deficits.reduce((s, d) => s + d.missing, 0)
   if (missing !== reported) problems.push(`déficit divergente: oráculo ${missing} x motor ${reported}`)
-  if ((r.status === 'viavel') !== (missing === 0)) problems.push(`status ${r.status} com déficit ${missing}`)
+  const peakGap = oraclePeakMissing(input, r.entries, r.rangeStart, r.rangeEnd)
+  const peakReported = r.peaks.reduce((s, c) => s + Math.max(0, c.required - c.assigned), 0)
+  if (peakGap !== peakReported) problems.push(`falta de pico divergente: oráculo ${peakGap} x motor ${peakReported}`)
+  if ((r.status === 'viavel') !== (missing + peakGap === 0)) problems.push(`status ${r.status} com déficit ${missing} e pico ${peakGap}`)
   if (r.status === 'inviavel_comprovado' && r.diagnostics.length === 0) problems.push('inviável sem prova')
   for (const [id, mins] of Object.entries(r.hoursByEmployee)) {
     const emp = input.employees.find((e) => e.id === id)
@@ -89,6 +92,49 @@ describe('auditoria do motor — solução plantada (existe escala com cobertura
     expect(total).toBeGreaterThan(30)
     // meta de qualidade: resolver a grande maioria dos casos sabidamente viáveis
     expect(found / total).toBeGreaterThanOrEqual(0.9)
+  })
+})
+
+describe('auditoria do motor — horários de pico', () => {
+  it('aleatórios: nenhuma regra violada, falta de pico e status coerentes', () => {
+    const R = rng(5150)
+    const failures: string[] = []
+    let worst = 0
+    for (let i = 0; i < 100; i++) {
+      const s = withRandomPeaks(R, randomScenario(R, i))
+      const { ms, problems } = checkInvariants(s.input, s.rule)
+      worst = Math.max(worst, ms)
+      if (problems.length) failures.push(`${s.label}: ${problems.slice(0, 3).join(' | ')}`)
+    }
+    log(`picos aleatórios: pior tempo ${worst.toFixed(0)} ms`)
+    failures.forEach((f) => log('  FALHA ' + f))
+    expect(failures).toEqual([])
+  })
+
+  it('plantados: nunca declara inviável o que tem solução; mede quantos resolve', () => {
+    const R = rng(6161)
+    const failures: string[] = []
+    let total = 0
+    let found = 0
+    for (let i = 0; i < 60; i++) {
+      const base = plantedScenario(R, i)
+      if (!base) continue
+      // a solução usada como referência é a do próprio motor, já conferida pelo oráculo
+      const solved = generateSchedule(base.input)
+      if (solved.status !== 'viavel') continue
+      const s = peaksFrom(R, base, solved.entries)
+      if (!s.input.peaks?.length) continue
+      total++
+      const { r, problems } = checkInvariants(s.input, s.rule)
+      if (problems.length) failures.push(`${s.label}: ${problems.slice(0, 3).join(' | ')}`)
+      if (r.status === 'inviavel_comprovado' || r.status === 'config_invalida') failures.push(`${s.label}: declarou ${r.status}`)
+      if (r.status === 'viavel') found++
+    }
+    log(`picos plantados: ${found}/${total} resolvidos`)
+    failures.forEach((f) => log('  FALHA ' + f))
+    expect(failures).toEqual([])
+    expect(total).toBeGreaterThan(20)
+    expect(found / total).toBeGreaterThanOrEqual(0.85)
   })
 })
 

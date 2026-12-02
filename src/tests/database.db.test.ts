@@ -373,6 +373,44 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
     })
   })
 
+  describe('horários de pico', () => {
+    const row = (over: Record<string, unknown> = {}) => ({ department_id: w.deptId, weekday: 5, peak_date: null, start_time: '10:00', end_time: '14:00', min_count: 3, ...over })
+    const list = async (store: string) => must(await w.admin.from('store_peaks').select('weekday, peak_date, min_count').eq('store_id', store), 'picos') as { weekday: number | null; peak_date: string | null; min_count: number }[]
+
+    it('grava de forma atômica e recusa linha inválida sem perder o que havia', async () => {
+      const { store } = await newStore(w.admin)
+      expect((await w.admin.rpc('replace_peaks', { p_store: store.id, p_rows: [row(), row({ weekday: null, peak_date: '2026-12-24', min_count: 5 })] })).error).toBeNull()
+      expect(await list(store.id)).toHaveLength(2)
+      for (const bad of [{ peak_date: '2026-12-24' }, { weekday: null }, { start_time: '14:00', end_time: '10:00' }, { min_count: 0 }]) {
+        expect((await w.admin.rpc('replace_peaks', { p_store: store.id, p_rows: [row(bad)] })).error).not.toBeNull()
+      }
+      expect(await list(store.id)).toHaveLength(2)
+    })
+
+    it('gestor sem acesso não lê nem grava picos da loja', async () => {
+      const { store } = await newStore(w.admin)
+      must(await w.admin.from('store_peaks').insert({ store_id: store.id, ...row() }).select('id'), 'criar')
+      expect((await w.manager.rpc('replace_peaks', { p_store: store.id, p_rows: [] })).error?.message).toMatch(/permissão/)
+      expect(must(await w.manager.from('store_peaks').select('id').eq('store_id', store.id), 'ler')).toEqual([])
+      expect((await anonClient().from('store_peaks').select('id')).error).not.toBeNull()
+      expect(await list(store.id)).toHaveLength(1)
+    })
+
+    it('a nova versão copia o pico da escala, e o da aprovada não muda', async () => {
+      // sucede a aprovada do mesmo período (se houver), para não conflitar com ela
+      const prior = must(await w.admin.from('schedules').select('id').eq('store_id', w.storeId).eq('status', 'aprovada').limit(1), 'aprovada') as { id: string }[]
+      const id = await draft(w.admin, { parentId: prior[0]?.id })
+      must(await w.admin.from('schedules').update({ peaks_snapshot: [{ minCount: 3 }], validated_at: new Date().toISOString() }).eq('id', id).select('id'), 'snapshot')
+      expect((await w.admin.rpc('approve_schedule', { p_id: id })).error).toBeNull()
+      const change = await w.admin.from('schedules').update({ peaks_snapshot: [] }).eq('id', id).select('id')
+      expect(change.error !== null || (change.data ?? []).length === 0).toBe(true)
+      const rev = must(await w.admin.rpc('create_revision', { p_id: id }), 'versão') as unknown as string
+      versionSeq++ // a nova versão usou o próximo número do período
+      const copy = must(await w.admin.from('schedules').select('peaks_snapshot').eq('id', rev).single(), 'cópia') as { peaks_snapshot: unknown }
+      expect(copy.peaks_snapshot).toEqual([{ minCount: 3 }])
+    })
+  })
+
   describe('usuários: criação pelo app e proteção do último administrador', () => {
     const uid = async (c: SupabaseClient) => (await c.auth.getUser()).data.user?.id ?? ''
     const create = async (c: SupabaseClient, body: Record<string, unknown>) => {

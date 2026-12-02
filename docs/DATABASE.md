@@ -1,6 +1,6 @@
 # Banco de dados
 
-Ver `supabase/migrations/`. Tabelas: profiles, user_store_access, stores, store_hours, departments, job_roles, employees, employee_transfers, employee_unavailability, shifts, coverage_requirements, work_rules, schedules, schedule_entries.
+Ver `supabase/migrations/`. Tabelas: profiles, user_store_access, stores, store_hours, departments, job_roles, employees, employee_transfers, employee_unavailability, shifts, coverage_requirements, store_peaks, work_rules, schedules, schedule_entries.
 
 - PK uuid; FKs; `created_at/updated_at`; `active`.
 - `has_store_access(store_id)` / `is_admin()` (security definer) sustentam todas as policies RLS.
