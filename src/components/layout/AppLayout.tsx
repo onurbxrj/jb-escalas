@@ -2,6 +2,7 @@ import {
   Calculator,
   CalendarDays,
   ChevronDown,
+  CircleHelp,
   Clock,
   LayoutDashboard,
   LogOut,
@@ -26,6 +27,7 @@ const items = [
   { to: '/escalas', label: 'Escalas', icon: CalendarDays },
   { to: '/simulador', label: 'Simulador 5x2', icon: Calculator },
   { to: '/configuracoes', label: 'Configurações', icon: Settings },
+  { to: '/ajuda', label: 'Ajuda', icon: CircleHelp },
 ]
 
 const STORAGE_KEY = 'jb-escalas:menu-recolhido'
@@ -135,6 +137,10 @@ export function AppLayout() {
             </IconButton>
             <span className="text-body font-semibold">{current}</span>
           </div>
+          <div className="flex items-center gap-1">
+          <NavLink to="/ajuda" aria-label="Ajuda" title="Ajuda" className="inline-flex size-10 items-center justify-center rounded-control text-muted-strong transition-colors hover:bg-surface-2 hover:text-fg">
+            <CircleHelp className="size-5" aria-hidden />
+          </NavLink>
           <Menu
             label="Menu do usuário"
             triggerLabel={null}
@@ -153,6 +159,7 @@ export function AppLayout() {
               </>
             }
           />
+          </div>
         </header>
         <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
           <Outlet />

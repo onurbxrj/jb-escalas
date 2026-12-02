@@ -105,6 +105,9 @@ export const saveShift = async (
     ? unwrap(await supabase.from('shifts').update(v).eq('id', id).select())
     : unwrap(await supabase.from('shifts').insert(v).select())
 
+/** Exclusão lógica: o turno some das telas, sai da cobertura e dos cadastros; escalas antigas o mantêm. */
+export const deleteShift = async (id: string) => unwrap(await supabase.rpc('delete_shift', { p_id: id }))
+
 // ---------- funcionários ----------
 export const listEmployees = async (storeId?: string) => {
   const q = supabase.from('employees').select('*').order('full_name')

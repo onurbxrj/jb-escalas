@@ -35,3 +35,7 @@ Bloqueada com violação obrigatória, regra não validada pelo RH ou escala sem
 
 ## Histórico
 Transferências e alterações contratuais não alteram escalas aprovadas.
+
+## Exclusão
+- **Turno**: exclusão lógica. Sai da lista, da cobertura mínima, do turno padrão e dos turnos permitidos dos funcionários; não volta a ser editado. Escalas já geradas continuam mostrando o turno. O nome pode ser reutilizado por um turno novo. Para pausar o uso sem excluir, inative.
+- **Escala**: exclusão lógica de rascunho, em revisão ou cancelada. Aprovadas e substituídas são histórico e não podem ser excluídas (bloqueado no banco).

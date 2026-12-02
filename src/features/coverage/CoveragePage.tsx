@@ -1,8 +1,9 @@
-import { Trash2 } from 'lucide-react'
+import { ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Button, Card, ErrorBox, Field, PageHeader, Select, TableSkeleton, tableCls } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
+import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
@@ -55,7 +56,8 @@ export function CoveragePage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={`Cobertura mínima — ${q.data.store.name}`} subtitle="Quantos funcionários são necessários por dia, setor, função e turno." actions={<Link to={`/lojas/${id}`} className="text-sm underline">Voltar à loja</Link>} />
+      <PageHeader icon={ShieldCheck} title={`Cobertura mínima — ${q.data.store.name}`} subtitle="Quantos funcionários são necessários por dia, setor, função e turno." actions={<Link to={`/lojas/${id}`} className="text-sm underline">Voltar à loja</Link>} />
+      <PageHelp topic="cobertura" />
 
       <Card>
         <h2 className="mb-2 font-semibold">Adicionar posto</h2>

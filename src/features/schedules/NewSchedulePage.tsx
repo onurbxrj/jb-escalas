@@ -1,4 +1,4 @@
-import { Check, Download, Save } from 'lucide-react'
+import { CalendarPlus, Check, Download, Save } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '@/app/auth'
@@ -23,6 +23,7 @@ import { simulate5x2 } from '@/domain/calculations/simulator'
 import { applyChange, changedKeys, swapEntries } from '@/domain/scheduling/insights'
 import type { GenerationResult, ScheduleContext } from '@/domain/scheduling/types'
 import { validateSchedule } from '@/domain/validation/validateSchedule'
+import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
@@ -187,7 +188,8 @@ export function NewSchedulePage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Nova escala" subtitle="Em três passos: configure, confira e finalize." />
+      <PageHeader icon={CalendarPlus} title="Nova escala" subtitle="Em três passos: configure, confira e finalize." />
+      {step === 0 && <PageHelp topic="escalas" />}
       <ol className="flex flex-wrap gap-2 text-body" aria-label="Etapas">
         {STEPS.map((s, i) => (
           <li key={s} aria-current={i === step ? 'step' : undefined} className={`flex items-center gap-2 rounded-full px-3 py-1 ${i === step ? 'bg-ink font-semibold text-white' : i < step ? 'bg-brand-soft text-ink' : 'bg-surface-2 text-muted-strong'}`}>

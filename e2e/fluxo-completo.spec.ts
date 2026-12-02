@@ -297,15 +297,44 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(page.getByRole('menu')).toBeHidden()
   })
 
+  test('exclui turno e rascunho pelo menu de ações (exclusão lógica)', async ({ page }) => {
+    await login(page, 'admin@demo.local')
+    // turno temporário criado e excluído pela tela
+    await page.getByRole('link', { name: 'Turnos' }).click()
+    await page.getByRole('button', { name: 'Novo turno' }).click()
+    await page.getByLabel('Loja', { exact: true }).selectOption({ label: STORE })
+    await page.getByLabel('Nome do turno').fill('Temporário')
+    await page.getByLabel('Entrada').fill('10:00')
+    await page.getByLabel('Saída').fill('14:00')
+    await page.getByLabel('Intervalo (minutos)').fill('15')
+    await page.getByRole('button', { name: 'Salvar turno' }).click()
+    await page.getByRole('button', { name: `Ações do turno Temporário (${STORE})` }).click()
+    await page.getByRole('menuitem', { name: 'Excluir' }).click()
+    await page.getByRole('button', { name: 'Excluir turno' }).click()
+    await expect(page.getByRole('cell', { name: /Temporário/ })).toHaveCount(0)
+
+    // um rascunho da loja de teste é excluído pela lista de escalas
+    await page.goto('/escalas')
+    await page.getByRole('combobox', { name: 'Filtrar por situação' }).selectOption('rascunho')
+    await page.getByRole('combobox', { name: 'Filtrar por loja' }).selectOption({ label: STORE })
+    const before = await page.getByRole('button', { name: /^Ações da escala/ }).count()
+    expect(before).toBeGreaterThan(0)
+    await page.getByRole('button', { name: /^Ações da escala/ }).first().click()
+    await page.getByRole('menuitem', { name: 'Excluir' }).click()
+    await page.getByRole('button', { name: 'Excluir escala' }).click()
+    await expect(page.getByRole('button', { name: /^Ações da escala/ })).toHaveCount(before - 1)
+  })
+
   test('simulador calcula o exemplo do enunciado', async ({ page }) => {
     await login(page, 'admin@demo.local')
     await page.getByRole('link', { name: 'Simulador 5x2' }).click()
     await page.getByLabel('Quantidade de funcionários').fill('8')
-    for (const d of ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']) await page.getByLabel(`Mínimo ${d}`).fill('6')
-    await expect(page.getByText('40 pessoa-dias').first()).toBeVisible()
-    await expect(page.getByText('42 pessoa-dias').first()).toBeVisible()
-    await expect(page.getByText('9 funcionários')).toBeVisible()
-    await expect(page.getByText('estimativa agregada')).toBeVisible()
+    for (const d of ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']) await page.getByLabel(`Pessoas necessárias na ${d}`).fill('6')
+    await expect(page.getByTestId('sim-verdict')).toHaveText('Faltam pessoas: contrate 1 funcionário')
+    await expect(page.getByText('40 dias de trabalho', { exact: true })).toBeVisible()
+    await expect(page.getByText('42 dias de trabalho', { exact: true })).toBeVisible()
+    await expect(page.getByText('Equipe mínima: 9')).toBeVisible()
+    await expect(page.getByText('estimativa da semana inteira', { exact: true })).toBeVisible()
   })
 
   test('menu lateral recolhe e lembra a preferência', async ({ page }) => {

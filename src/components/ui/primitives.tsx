@@ -1,5 +1,6 @@
 import { Children, cloneElement, forwardRef, isValidElement, useId } from 'react'
 import type {
+  ComponentType,
   ButtonHTMLAttributes,
   InputHTMLAttributes,
   ReactElement,
@@ -16,7 +17,7 @@ type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 type Size = 'sm' | 'md'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-ink font-semibold hover:bg-brand-hover',
+  primary: 'bg-brand text-ink font-semibold shadow-card hover:bg-brand-hover',
   secondary: 'bg-white text-fg border border-line-strong hover:bg-surface-2',
   danger: 'bg-danger text-white font-semibold hover:bg-danger-fg',
   ghost: 'text-fg hover:bg-surface-2',
@@ -170,20 +171,39 @@ const tones = {
 } as const
 export type Tone = keyof typeof tones
 
-export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
+/** Selo; `dot` mostra um ponto na cor do tom (útil para situação). */
+export function Badge({ tone = 'neutral', dot, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
   return (
-    <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-caption font-medium', tones[tone])}>
+    <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-caption font-medium', tones[tone])}>
+      {dot && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
       {children}
     </span>
   )
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  icon: Icon,
+}: {
+  title: string
+  subtitle?: string
+  actions?: ReactNode
+  icon?: ComponentType<{ className?: string }>
+}) {
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-title font-bold tracking-tight">{title}</h1>
-        {subtitle && <p className="text-body text-muted">{subtitle}</p>}
+      <div className="flex min-w-0 items-center gap-3">
+        {Icon && (
+          <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-card bg-ink text-brand shadow-raised">
+            <Icon className="size-5" />
+          </span>
+        )}
+        <div className="min-w-0">
+          <h1 className="text-title font-bold tracking-tight">{title}</h1>
+          {subtitle && <p className="text-body text-muted">{subtitle}</p>}
+        </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

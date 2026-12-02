@@ -31,7 +31,7 @@ export async function profileNames(ids: (string | null)[]): Promise<Map<string, 
 }
 
 export async function listSchedules(storeId?: string) {
-  const q = supabase.from('schedules').select('*').order('period_start', { ascending: false }).order('version', { ascending: false })
+  const q = supabase.from('schedules').select('*').is('deleted_at', null).order('period_start', { ascending: false }).order('version', { ascending: false })
   return unwrap(await (storeId ? q.eq('store_id', storeId) : q))
 }
 
@@ -213,6 +213,7 @@ export interface LoadedSchedule {
 
 export async function loadSchedule(id: string): Promise<LoadedSchedule> {
   const schedule = unwrap(await supabase.from('schedules').select('*').eq('id', id).single())
+  if (schedule.deleted_at) throw new Error('Esta escala foi excluída.')
   const entryRows = unwrap(await supabase.from('schedule_entries').select('*').eq('schedule_id', id).order('date'))
   const range = expandToFullWeeks(schedule.period_start, schedule.period_end)
   const ids = [...new Set(entryRows.map((e) => e.employee_id))]
@@ -270,6 +271,12 @@ export const createRevision = async (id: string) =>
 
 export const sendToReview = async (id: string) =>
   unwrap(await supabase.from('schedules').update({ status: 'em_revisao' }).eq('id', id).select('id'))
+
+/** Exclusão lógica de rascunho, escala em revisão ou cancelada (aprovadas são histórico). */
+export const deleteSchedule = async (id: string) => unwrap(await supabase.rpc('delete_schedule', { p_id: id }))
+
+/** Escalas que podem ser excluídas. */
+export const DELETABLE_STATUS = ['rascunho', 'em_revisao', 'cancelada']
 
 export const cancelSchedule = async (id: string) =>
   unwrap(await supabase.from('schedules').update({ status: 'cancelada' }).eq('id', id).select('id'))

@@ -397,4 +397,62 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
       expect(anon.error).not.toBeNull()
     })
   })
+
+  describe('exclusão lógica de turnos e escalas', () => {
+    it('turno excluído some da cobertura e dos funcionários, libera o nome e não volta a ser editado', async () => {
+      const { store, shift } = await newStore(w.admin)
+      const emp = await newEmployee(w.admin, store.id, shift.id, 'Teste Exclusão')
+      must(await w.admin.from('employees').update({ allowed_shift_ids: [shift.id] }).eq('id', emp).select(), 'permitir turno')
+      must(await w.admin.rpc('replace_coverage', { p_store: store.id, p_rows: [{ weekday: 0, department_id: w.deptId, job_role_id: null, shift_id: shift.id, min_count: 1 }] }), 'cobertura')
+
+      must(await w.admin.rpc('delete_shift', { p_id: shift.id }), 'excluir turno')
+
+      const row = must(await w.admin.from('shifts').select('active, deleted_at').eq('id', shift.id).single(), 'turno') as { active: boolean; deleted_at: string | null }
+      expect(row.active).toBe(false)
+      expect(row.deleted_at).not.toBeNull()
+      expect(must(await w.admin.from('coverage_requirements').select('id').eq('shift_id', shift.id), 'cobertura') as unknown[]).toHaveLength(0)
+      const e = must(await w.admin.from('employees').select('default_shift_id, allowed_shift_ids').eq('id', emp).single(), 'func') as { default_shift_id: string | null; allowed_shift_ids: string[] }
+      expect(e.default_shift_id).toBeNull()
+      expect(e.allowed_shift_ids).toEqual([])
+      // o nome "Abertura" pode ser recriado; o excluído não é reativado
+      must(await w.admin.from('shifts').insert({ store_id: store.id, name: 'Abertura', start_time: '07:00', end_time: '16:24', break_minutes: 60 }).select(), 'recriar')
+      const revive = await w.admin.from('shifts').update({ active: true }).eq('id', shift.id).select()
+      expect(revive.error?.message).toMatch(/excluído/)
+      // gestor sem acesso à loja não exclui
+      const other = await newStore(w.admin)
+      const denied = await w.manager.rpc('delete_shift', { p_id: other.shift.id })
+      expect(denied.error).not.toBeNull()
+    })
+
+    it('rascunho é excluído (some das listas e não aceita edição); aprovada não pode ser excluída', async () => {
+      const id = await draft(w.admin)
+      must(await w.admin.rpc('delete_schedule', { p_id: id }), 'excluir rascunho')
+      const row = must(await w.admin.from('schedules').select('deleted_at').eq('id', id).single(), 'escala') as { deleted_at: string | null }
+      expect(row.deleted_at).not.toBeNull()
+      const edit = await w.admin.from('schedules').update({ notes: 'x' }).eq('id', id).select()
+      expect(edit.error?.message).toMatch(/excluída/)
+      const entry = await w.admin.from('schedule_entries').delete().eq('schedule_id', id).select()
+      expect(entry.error?.message).toMatch(/excluída/)
+      expect((await w.admin.rpc('delete_schedule', { p_id: id })).error).not.toBeNull()
+
+      // aprovada: loja isolada para não conflitar com outras escalas aprovadas do período
+      const { store, shift } = await newStore(w.admin)
+      const prev = { ...w }
+      w.storeId = store.id
+      w.shiftId = shift.id
+      w.empIds = [await newEmployee(w.admin, store.id, shift.id, 'Del A'), await newEmployee(w.admin, store.id, shift.id, 'Del B')]
+      try {
+        const approved = await draft(w.admin)
+        must(await w.admin.rpc('approve_schedule', { p_id: approved }), 'aprovar')
+        const refused = await w.admin.rpc('delete_schedule', { p_id: approved })
+        expect(refused.error?.message).toMatch(/histórico/)
+      } finally {
+        Object.assign(w, prev)
+      }
+
+      const otherDraft = await draft(w.admin)
+      const denied = await w.manager.rpc('delete_schedule', { p_id: otherDraft })
+      expect(denied.error?.message).toMatch(/não encontrada|permissão/)
+    })
+  })
 })

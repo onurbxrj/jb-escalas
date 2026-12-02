@@ -35,6 +35,10 @@ Unitários: 003–015, 021–023, 025, 026–029 (e 016, 024 no validador). Banc
 ## Revisão KISS/YAGNI (2026-11-28)
 Código morto e duplicações removidos sem alterar requisitos (detalhes em `DECISIONS.md` nº 27). Verificado: typecheck, lint, `npm test`, `test:audit`, `test:db`, `test:e2e`, `test:visual` e `build` passando.
 
+## Exclusão, ajuda e acabamento (2026-11-28)
+Exclusão lógica de turnos e escalas (migration 7, testes de banco e e2e), página de Ajuda com FAQ e glossário, "Como preencher" nas telas de cadastro, simulador mais claro e acabamento visual (ícones de seção, selos com ponto, tabelas com destaque de linha, menus de ação por linha). Verificado: typecheck, lint, `npm test`, `test:db`, `test:e2e`, `test:visual` e `build`.
+> Os testes de banco e e2e supõem banco recém-semeado: rode `npx supabase db reset` antes (o teste de `profile_names` e o fluxo de aprovação dependem disso).
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).

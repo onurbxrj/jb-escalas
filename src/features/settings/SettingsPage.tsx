@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Settings } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { useAuth } from '@/app/auth'
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Select, TableSkeleton, Textarea, tableCls } from '@/components/ui'
+import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { todayInSaoPaulo } from '@/lib/today'
 import { friendlyError } from '@/lib/supabase'
@@ -319,7 +321,8 @@ export function SettingsPage() {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('regras')
   return (
     <div className="space-y-4">
-      <PageHeader title="Configurações" subtitle={isAdmin ? 'Regras, setores, funções e usuários.' : 'Somente administradores alteram estas configurações.'} />
+      <PageHeader icon={Settings} title="Configurações" subtitle={isAdmin ? 'Regras, setores, funções e usuários.' : 'Somente administradores alteram estas configurações.'} />
+      <PageHelp topic="configuracoes" />
       <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
         {TABS.filter(([k]) => k !== 'usuarios' || isAdmin).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? 'border-brand font-semibold' : 'border-transparent text-muted'}`}>{l}</button>

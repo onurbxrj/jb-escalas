@@ -30,8 +30,10 @@ import { todayInSaoPaulo } from '@/lib/today'
 import { addUnavailability, listHolidays } from '@/services/db'
 import { buildExportDataset } from '@/services/export/dataset'
 import {
+  DELETABLE_STATUS,
   approveSchedule,
   cancelSchedule,
+  deleteSchedule,
   createRevision,
   loadSchedule,
   persistValidation,
@@ -62,6 +64,7 @@ export function ScheduleEditorPage() {
   const [cancelOpen, setCancelOpen] = useState(false)
   const [revisionOpen, setRevisionOpen] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(params.get('exportar') === '1')
 
   useEffect(() => {
@@ -166,6 +169,7 @@ export function ScheduleEditorPage() {
       .from('schedules')
       .select('id, status, period_start, period_end')
       .eq('store_id', storeId)
+      .is('deleted_at', null)
       .in('status', ['aprovada', 'rascunho', 'em_revisao'])
       .order('period_start', { ascending: false })
       .limit(20)
@@ -188,7 +192,7 @@ export function ScheduleEditorPage() {
         subtitle={`${dmy(s.period_start)} a ${dmy(s.period_end)} · versão ${s.version}`}
         actions={
           <>
-            <Badge tone={STATUS_TONE[s.status] ?? 'neutral'}>{STATUS_LABEL[s.status]}</Badge>
+            <Badge dot tone={STATUS_TONE[s.status] ?? 'neutral'}>{STATUS_LABEL[s.status]}</Badge>
             {editable && (
               <>
                 <Button onClick={undo} disabled={!canUndo} aria-label="Desfazer última alteração" title="Desfazer (Ctrl+Z)">
@@ -219,6 +223,7 @@ export function ScheduleEditorPage() {
                 ...(editable && s.status === 'rascunho' ? [{ label: 'Enviar para revisão', onSelect: () => void run('review', async () => { await sendToReview(id); toast.success('Enviada para revisão'); await q.reload() }) }] : []),
                 ...(editable && dirty ? [{ label: 'Descartar alterações não salvas', onSelect: () => setDiscardOpen(true) }] : []),
                 ...(editable ? [{ label: 'Cancelar escala', danger: true, onSelect: () => setCancelOpen(true) }] : []),
+                ...(DELETABLE_STATUS.includes(s.status) ? [{ label: 'Excluir escala', danger: true, onSelect: () => setDeleteOpen(true) }] : []),
                 { label: 'Nova escala', onSelect: () => navigate('/escalas/nova') },
               ]}
             />
@@ -281,6 +286,7 @@ export function ScheduleEditorPage() {
       </Modal>
       <ConfirmDialog open={cancelOpen} danger title="Cancelar escala" message="A escala será marcada como cancelada e não poderá mais ser editada." confirmLabel="Cancelar escala" onCancel={() => setCancelOpen(false)} onConfirm={() => run('cancel', async () => { await cancelSchedule(id); setCancelOpen(false); toast.success('Escala cancelada'); await q.reload() })} />
       <ConfirmDialog open={revisionOpen} title="Criar nova versão" message="Será criado um novo rascunho a partir desta escala aprovada. A versão aprovada continua válida até a nova ser aprovada." confirmLabel="Criar versão" onCancel={() => setRevisionOpen(false)} onConfirm={() => run('revision', async () => { const nid = await createRevision(id); setRevisionOpen(false); toast.success('Nova versão criada'); navigate(`/escalas/${nid}`) })} />
+      <ConfirmDialog open={deleteOpen} danger loading={busy === 'delete'} title="Excluir escala" message="A escala sairá da lista e não poderá mais ser editada. Escalas aprovadas não são afetadas." confirmLabel="Excluir escala" onCancel={() => setDeleteOpen(false)} onConfirm={() => run('delete', async () => { await deleteSchedule(id); setDeleteOpen(false); toast.success('Escala excluída'); navigate('/escalas') })} />
       <ConfirmDialog open={discardOpen} danger title="Descartar alterações" message={`As ${dirtyKeys.size} alterações não salvas serão perdidas.`} confirmLabel="Descartar" onCancel={() => setDiscardOpen(false)} onConfirm={() => { reset(data.entries); setDiscardOpen(false) }} />
     </div>
   )

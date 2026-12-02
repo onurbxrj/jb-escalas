@@ -1,9 +1,10 @@
-import { CalendarCheck, CalendarPlus, Calculator, ChevronRight, UserPlus } from 'lucide-react'
+import { CalendarCheck, CalendarPlus, Calculator, ChevronRight, LayoutDashboard, UserPlus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Badge, CardsSkeleton, EmptyState, ErrorBox, Menu, PageHeader, Select, TableSkeleton, tableCls } from '@/components/ui'
 import { dmy } from '@/domain/calculations/dates'
 import type { Deficit } from '@/domain/scheduling/types'
+import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { supabase } from '@/lib/supabase'
@@ -50,6 +51,7 @@ export function DashboardPage() {
       supabase
         .from('schedules')
         .select('id, store_id, status, version, period_start, period_end, created_at, created_by, approved_by, validation')
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .then(unwrap),
     ])
@@ -85,6 +87,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        icon={LayoutDashboard}
         title="Visão geral"
         subtitle="Situação das escalas e atalhos para o que você faz todo dia."
         actions={
@@ -97,6 +100,7 @@ export function DashboardPage() {
         }
       />
 
+      <PageHelp topic="comecar" title="Primeiros passos" />
       {q.error && <ErrorBox message={q.error} onRetry={() => void q.reload()} />}
       {(q.loading || lookups.loading) && <><CardsSkeleton count={5} /><TableSkeleton rows={4} cols={5} /></>}
 
@@ -144,7 +148,7 @@ export function DashboardPage() {
                           <tr key={s.id}>
                             <td className={tableCls.td}><Link to={`/escalas/${s.id}`} className="font-medium underline">{storeName(s.store_id)}</Link></td>
                             <td className={`${tableCls.td} num`}>{dmy(s.period_start)} a {dmy(s.period_end)} <span className="text-muted-strong">(v{s.version})</span></td>
-                            <td className={tableCls.td}><Badge tone={STATUS_TONE[s.status] ?? 'neutral'}>{STATUS_LABEL[s.status]}</Badge></td>
+                            <td className={tableCls.td}><Badge dot tone={STATUS_TONE[s.status] ?? 'neutral'}>{STATUS_LABEL[s.status]}</Badge></td>
                             <td className={tableCls.td}>{(s.status === 'aprovada' && s.approved_by ? view.people.get(s.approved_by) : s.created_by ? view.people.get(s.created_by) : null) ?? '—'}</td>
                             <td className={`${tableCls.td} text-right`}>
                               <Menu label={`Ações da escala de ${storeName(s.store_id)}`} trigger={<span aria-hidden>⋯</span>} items={[

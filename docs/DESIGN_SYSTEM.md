@@ -48,7 +48,9 @@ Escala de 4 px do Tailwind, usando apenas: `1`=4, `2`=8, `3`=12, `4`=16, `6`=24,
 | `IconButton` | `label` obrigatório (nome acessível + tooltip nativo). |
 | `Input`, `Select`, `Textarea`, `Checkbox` | `aria-invalid` ligado pelo `Field`. |
 | `Field` | Rótulo + dica/erro; liga `htmlFor`, `aria-invalid` e `aria-describedby` automaticamente. Erro em `role="alert"`. |
-| `Card`, `Badge` (`neutral ok warn danger info purple brand`) | |
+| `Card`, `Badge` (`neutral ok warn danger info purple brand`; `dot`) | `dot` mostra um ponto na cor do tom: use na situação (ativo, rascunho, aprovada). |
+| `PageHeader` (`icon`) | Ícone da seção em bloco escuro com acento amarelo; mesmo ícone do menu lateral. |
+| `PageHelp` (`features/help`) | "Como preencher esta tela": passo a passo recolhível e dúvidas frequentes. Conteúdo único em `features/help/topics.ts`, também usado na página `/ajuda`. |
 | `Alert` (`info success warn danger`) | `danger` usa `role="alert"`. |
 | `Segmented` | Estado por `aria-pressed`. |
 | `Modal`, `ConfirmDialog` | `<dialog>` nativo: foco preso, Esc fecha. `wide="xl"` para pré-visualizações. |
