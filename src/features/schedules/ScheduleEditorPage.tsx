@@ -1,4 +1,4 @@
-import { Check, Download, MoreHorizontal, Save, ShieldCheck, Undo2 } from 'lucide-react'
+import { Check, Download, MoreHorizontal, Save, ShieldCheck, Undo2, UserPlus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '@/app/auth'
@@ -12,6 +12,7 @@ import {
   Menu,
   Modal,
   PageHeader,
+  Select,
   Skeleton,
   Textarea,
   useToast,
@@ -19,9 +20,10 @@ import {
 import { dm, dmy } from '@/domain/calculations/dates'
 import type { ExportModelId } from '@/domain/export/types'
 import { applyChange, changedKeys, swapEntries } from '@/domain/scheduling/insights'
+import { employeeWeekEntries, removeEmployee } from '@/domain/scheduling/manual'
 import { STATUS_LABEL } from '@/domain/scheduling/labels'
 import type { Entry, GenerationStatus } from '@/domain/scheduling/types'
-import { validateSchedule } from '@/domain/validation/validateSchedule'
+import { selectRule, validateSchedule } from '@/domain/validation/validateSchedule'
 import { ExportDialog } from '@/features/exports/ExportDialog'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
@@ -65,13 +67,26 @@ export function ScheduleEditorPage() {
   const [revisionOpen, setRevisionOpen] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
+  const [addId, setAddId] = useState('')
+  const [addError, setAddError] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
   const [exportOpen, setExportOpen] = useState(params.get('exportar') === '1')
 
   useEffect(() => {
     if (q.data) reset(q.data.entries)
   }, [q.data, reset])
 
-  const data = q.data
+  // quem foi incluído agora também precisa ser validado e exportado
+  const loaded = q.data
+  const memberKey = [...new Set(entries.map((e) => e.employeeId))].sort().join()
+  const data = useMemo(() => {
+    if (!loaded) return null
+    const members = new Set(memberKey.split(','))
+    const known = new Set(loaded.ctx.employees.map((e) => e.id))
+    const added = loaded.storeEmployees.filter((e) => members.has(e.id) && !known.has(e.id))
+    return added.length === 0 ? loaded : { ...loaded, ctx: { ...loaded.ctx, employees: [...loaded.ctx.employees, ...added] } }
+  }, [loaded, memberKey])
   const validation = useMemo(() => (data ? validateSchedule(data.ctx, entries, data.range) : null), [data, entries])
   const dirtyKeys = useMemo(() => changedKeys(data?.entries ?? [], entries), [data, entries])
   const dirty = dirtyKeys.size > 0
@@ -158,6 +173,24 @@ export function ScheduleEditorPage() {
 
   const onSwap = (employeeId: string, date: string, otherId: string) => change(swapEntries(entries, employeeId, date, otherId))
 
+  const members = new Set(entries.map((e) => e.employeeId))
+  const available = data.storeEmployees.filter((e) => !members.has(e.id))
+  const nameOf = (x: string) => dataset.employees.find((e) => e.id === x)?.name ?? 'Funcionário'
+
+  const addEmployee = () => {
+    const emp = available.find((e) => e.id === addId)
+    if (!emp) return
+    const rule = selectRule(data.ctx.rules, data.range.rangeStart, emp.ruleId)
+    if (!rule || (emp.ruleId && rule.id !== emp.ruleId)) return setAddError('Este funcionário usa uma regra que não faz parte desta escala. Crie uma nova escala para incluí-lo.')
+    change([...entries, ...employeeWeekEntries(emp, data.ctx.absences, data.range.rangeStart, data.range.rangeEnd)])
+    setAddOpen(false)
+  }
+
+  const askRemove = (employeeId: string) => {
+    if (removeEmployee(entries, employeeId) === entries) return toast.warn('Não foi possível retirar', 'A escala precisa ter ao menos um funcionário.')
+    setRemoving(employeeId)
+  }
+
   /** Troca de loja: abre a escala vigente da loja escolhida (ou o assistente, se ainda não houver). */
   const switchStore = async (storeId: string) => {
     if (storeId === s.store_id) return
@@ -214,6 +247,11 @@ export function ScheduleEditorPage() {
                 )}
               </>
             )}
+            {editable && (
+              <Button onClick={() => { setAddId(''); setAddError(null); setAddOpen(true) }}>
+                <UserPlus className="size-4" aria-hidden /> <span className="max-sm:sr-only">Incluir funcionário</span>
+              </Button>
+            )}
             {s.status === 'aprovada' && <Button variant="primary" onClick={() => setRevisionOpen(true)}>Criar nova versão</Button>}
             <Button onClick={() => setExportOpen(true)}><Download className="size-4" aria-hidden /> <span className="max-sm:sr-only">Exportar</span></Button>
             <Menu
@@ -260,7 +298,7 @@ export function ScheduleEditorPage() {
         storeName={storeName}
         storeSelect={lookups.stores.length > 1 ? { value: s.store_id, options: lookups.stores.filter((x) => x.active || x.id === s.store_id).map((x) => ({ id: x.id, name: x.name })), onChange: (v) => void switchStore(v) } : undefined}
         dirtyKeys={dirtyKeys}
-        edit={editable ? { onApply: (e, o) => void onApply(e, o), onSwap } : undefined}
+        edit={editable ? { onApply: (e, o) => void onApply(e, o), onSwap, onChange: change, onRemove: askRemove, brushShifts: data.ctx.shifts.filter((x) => lookups.shifts.some((l) => l.id === x.id && l.active)) } : undefined}
       />
 
       <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={validation.warnings} names={{ shift: shiftName, dept }} label={dm} />
@@ -284,6 +322,28 @@ export function ScheduleEditorPage() {
           </div>
         </div>
       </Modal>
+      <Modal open={addOpen} title="Incluir funcionário" onClose={() => setAddOpen(false)}>
+        <div className="space-y-3 text-body">
+          {addError && <ErrorBox message={addError} />}
+          {available.length === 0 ? (
+            <p>Todos os funcionários ativos da loja já estão nesta escala.</p>
+          ) : (
+            <Field label="Funcionário" hint="Entra com folga em todos os dias, exceto férias e afastamentos cadastrados.">
+              {(fid) => (
+                <Select id={fid} value={addId} onChange={(e) => { setAddId(e.target.value); setAddError(null) }}>
+                  <option value="">Selecione…</option>
+                  {available.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                </Select>
+              )}
+            </Field>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setAddOpen(false)}>Cancelar</Button>
+            <Button variant="primary" disabled={!addId} onClick={addEmployee}>Incluir</Button>
+          </div>
+        </div>
+      </Modal>
+      <ConfirmDialog open={removing !== null} danger title="Retirar da escala" message={removing && `${nameOf(removing)} sai desta escala, com todos os dias. O cadastro não muda.`} confirmLabel="Retirar" onCancel={() => setRemoving(null)} onConfirm={() => { if (removing) change(removeEmployee(entries, removing)); setRemoving(null) }} />
       <ConfirmDialog open={cancelOpen} danger title="Cancelar escala" message="A escala será marcada como cancelada e não poderá mais ser editada." confirmLabel="Cancelar escala" onCancel={() => setCancelOpen(false)} onConfirm={() => run('cancel', async () => { await cancelSchedule(id); setCancelOpen(false); toast.success('Escala cancelada'); await q.reload() })} />
       <ConfirmDialog open={revisionOpen} title="Criar nova versão" message="Será criado um novo rascunho a partir desta escala aprovada. A versão aprovada continua válida até a nova ser aprovada." confirmLabel="Criar versão" onCancel={() => setRevisionOpen(false)} onConfirm={() => run('revision', async () => { const nid = await createRevision(id); setRevisionOpen(false); toast.success('Nova versão criada'); navigate(`/escalas/${nid}`) })} />
       <ConfirmDialog open={deleteOpen} danger loading={busy === 'delete'} title="Excluir escala" message="A escala sairá da lista e não poderá mais ser editada. Escalas aprovadas não são afetadas." confirmLabel="Excluir escala" onCancel={() => setDeleteOpen(false)} onConfirm={() => run('delete', async () => { await deleteSchedule(id); setDeleteOpen(false); toast.success('Escala excluída'); navigate('/escalas') })} />

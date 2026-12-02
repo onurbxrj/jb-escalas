@@ -49,6 +49,9 @@ Turno descartado, horário da loja, dia sem cobertura/equipe, selo sem cobertura
 Botão "Novo usuário" (Edge Function `create-user`), confirmação ao mudar perfil e proteção do último administrador (migration 8). Verificado: typecheck, lint, `npm test` (156), `test:db` (28), `test:e2e` (13), `test:visual` (13) e `build`.
 > `test:db` e `test:e2e` precisam de `npx supabase functions serve` rodando (PowerShell; no Git Bash o CLI 3.4.0 falha ao montar o container).
 
+## Escala manual (2026-12-02)
+Montar manualmente, mover por painel ou arrastar, pincel de turnos, incluir e retirar funcionário em rascunho; a opção "Registrar também no cadastro" passa a funcionar no assistente. Verificado: typecheck, lint, `npm test` (172), `test:audit` (5), `test:db` (29), `test:e2e` (14), `test:visual` (13) e `build`.
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).

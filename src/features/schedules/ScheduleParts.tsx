@@ -12,6 +12,7 @@ export const GENERATION_LABEL: Record<GenerationStatus, { label: string; tone: T
   inviavel_comprovado: { label: 'Inviável (comprovado)', tone: 'danger' },
   nao_encontrada_no_limite: { label: 'Solução não encontrada no limite de busca', tone: 'warn' },
   config_invalida: { label: 'Configuração insuficiente ou inválida', tone: 'danger' },
+  manual: { label: 'Montada manualmente', tone: 'neutral' },
 }
 
 /** Sem cobertura cadastrada nada pode faltar: o selo não pode dizer que ela foi atendida. */

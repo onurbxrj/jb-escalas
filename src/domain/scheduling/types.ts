@@ -145,6 +145,8 @@ export type GenerationStatus =
   | 'inviavel_comprovado'
   | 'nao_encontrada_no_limite'
   | 'config_invalida'
+  /** montada à mão, sem o gerador */
+  | 'manual'
 
 export interface GenerationInput extends ScheduleContext {
   periodStart: DateStr

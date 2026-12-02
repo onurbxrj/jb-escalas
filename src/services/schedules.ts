@@ -211,6 +211,8 @@ export interface LoadedSchedule {
   people: Map<string, string>
   ctx: ScheduleContext
   range: DateRange
+  /** funcionários ativos da loja (podem ser incluídos no rascunho) */
+  storeEmployees: Employee[]
 }
 
 export async function loadSchedule(id: string): Promise<LoadedSchedule> {
@@ -218,9 +220,12 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
   if (schedule.deleted_at) throw new Error('Esta escala foi excluída.')
   const entryRows = unwrap(await supabase.from('schedule_entries').select('*').eq('schedule_id', id).order('date'))
   const range = expandToFullWeeks(schedule.period_start, schedule.period_end)
-  const ids = [...new Set(entryRows.map((e) => e.employee_id))]
+  const storeRows = unwrap(await supabase.from('employees').select('*').eq('store_id', schedule.store_id).eq('status', 'ativo').order('full_name'))
+  const inSchedule = [...new Set(entryRows.map((e) => e.employee_id))]
+  // ausências e histórico também de quem ainda pode ser incluído
+  const ids = [...new Set([...inSchedule, ...storeRows.map((e) => e.id)])]
   const [empRows, shiftRows, covRows, hourRows] = await Promise.all([
-    ids.length ? supabase.from('employees').select('*').in('id', ids).then(unwrap) : Promise.resolve([] as EmployeeRow[]),
+    inSchedule.length ? supabase.from('employees').select('*').in('id', inSchedule).then(unwrap) : Promise.resolve([] as EmployeeRow[]),
     supabase.from('shifts').select('*').eq('store_id', schedule.store_id).then(unwrap),
     supabase.from('coverage_requirements').select('*').eq('store_id', schedule.store_id).then(unwrap),
     listStoreHours(schedule.store_id),
@@ -240,6 +245,7 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
     snapshots,
     people,
     range: { rangeStart: range.start, rangeEnd: range.end },
+    storeEmployees: storeRows.map(toEmployee),
     ctx: {
       employees: empRows.map(toEmployee),
       shifts: shiftRows.map(toShift),
@@ -255,9 +261,9 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
 /** Substitui as entradas do rascunho pelas editadas e grava a validação correspondente. */
 export async function saveEditedDraft(scheduleId: string, entries: Entry[], loaded: LoadedSchedule, validation: ValidationSnapshot) {
   const rows = entries.map((e) => {
-    const emp = loaded.ctx.employees.find((x) => x.id === e.employeeId)
+    const emp = [...loaded.ctx.employees, ...loaded.storeEmployees].find((x) => x.id === e.employeeId)
     return {
-      ...entryToRow(scheduleId, e, undefined, loaded.snapshots.get(e.employeeId)?.name ?? 'Funcionário'),
+      ...entryToRow(scheduleId, e, undefined, loaded.snapshots.get(e.employeeId)?.name ?? emp?.name ?? 'Funcionário'),
       department_id: emp?.departmentId ?? null,
       job_role_id: emp?.jobRoleId ?? null,
     }

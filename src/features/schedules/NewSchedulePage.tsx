@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ConfirmDialog,
   EmptyState,
   ErrorBox,
   Field,
@@ -21,14 +22,15 @@ import {
 import { WEEKDAY_LABELS, addDays, diffDays, expandToFullWeeks, startOfWeek, dm, dmy } from '@/domain/calculations/dates'
 import { simulate5x2 } from '@/domain/calculations/simulator'
 import { applyChange, changedKeys, swapEntries } from '@/domain/scheduling/insights'
-import type { GenerationResult, ScheduleContext } from '@/domain/scheduling/types'
+import { blankSchedule } from '@/domain/scheduling/manual'
+import type { Entry, GenerationResult, ScheduleContext } from '@/domain/scheduling/types'
 import { validateSchedule } from '@/domain/validation/validateSchedule'
 import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
 import { todayInSaoPaulo } from '@/lib/today'
-import { listHolidays } from '@/services/db'
+import { addUnavailability, listHolidays } from '@/services/db'
 import { runEngine } from '@/services/runEngine'
 import { approveSchedule, buildGenerationInput, saveGeneratedDraft } from '@/services/schedules'
 import type { LoadedInput } from '@/services/schedules'
@@ -80,6 +82,7 @@ export function NewSchedulePage() {
   const [error, setError] = useState<string | null>(null)
   const [justification, setJustification] = useState('')
   const reqRef = useRef(0)
+  const [pending, setPending] = useState<(() => void) | null>(null)
 
   const stores = lookups.stores.filter((s) => s.active)
   // loja padrão: a escolhida (ou a última usada); sem escolha, a única disponível
@@ -160,6 +163,34 @@ export function NewSchedulePage() {
     }
   }
 
+  /** Escala em branco para montar à mão (sem o gerador). */
+  function startManual() {
+    if (!input) return
+    const r = blankSchedule(input)
+    setError(null)
+    setResult(r)
+    reset(r.entries)
+    localStorage.setItem(LAST_STORE, storeId)
+    setStep(1)
+  }
+
+  /** Pede confirmação antes de perder o que foi editado. */
+  const guard = (action: () => void) => {
+    if (dirtyKeys.size > 0) setPending(() => action)
+    else action()
+  }
+
+  async function applyEdit(e: Entry, register: boolean) {
+    change(applyChange(entries, e))
+    if (e.kind !== 'indisponivel' || !register) return
+    try {
+      await addUnavailability({ employee_id: e.employeeId, kind: 'indisponivel', start_date: e.date, end_date: e.date, note: e.note ?? null })
+      toast.success('Indisponibilidade registrada', 'Será respeitada nas próximas escalas.')
+    } catch (x) {
+      toast.error('Não foi possível registrar no cadastro', friendlyError(x))
+    }
+  }
+
   const missingTotal = validation?.deficits.reduce((s, d) => s + d.missing, 0) ?? 0
   const rulesPending = !!input && input.rules.some((r) => !r.rhValidated)
   const canApprove = isAdmin && !!validation && validation.conflicts.length === 0 && !rulesPending && (missingTotal === 0 || justification.trim().length >= 10)
@@ -227,9 +258,13 @@ export function NewSchedulePage() {
             </div>
             {full && (full.start !== start || full.end !== end) && <p className="text-caption text-muted-strong">A escala é gerada em semanas completas ({dmy(full.start)} a {dmy(full.end)}) para validar a transição entre semanas e meses.</p>}
             <Field label="Regime de escala">{(id) => <Select id={id} disabled><option>5x2 (5 dias de trabalho, 2 de folga)</option></Select>}</Field>
-            <Button variant="primary" className="w-full" disabled={!input || blocking || active.length === 0 || loading} loading={generating} onClick={() => void generate()}>
+            <Button variant="primary" className="w-full" disabled={!input || blocking || active.length === 0 || loading} loading={generating} onClick={() => guard(() => void generate())}>
               GERAR ESCALA
             </Button>
+            <Button className="w-full" disabled={!input || blocking || active.length === 0 || loading || generating} onClick={() => guard(startManual)}>
+              Montar manualmente
+            </Button>
+            <p className="text-caption text-muted-strong">Montar manualmente abre a escala em branco, com folga em todos os dias.</p>
           </Card>
 
           <div className="space-y-3">
@@ -323,15 +358,16 @@ export function NewSchedulePage() {
                   <Button disabled={!canUndo} onClick={undo}>Desfazer</Button>
                 }
                 edit={{
-                  onApply: (e) => change(applyChange(entries, e)),
+                  onApply: (e, o) => void applyEdit(e, o.registerUnavailability),
+                  onChange: change,
                   onSwap: (employeeId, date, otherId) => change(swapEntries(entries, employeeId, date, otherId)),
                 }}
               />
               <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={shownWarnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />
               <div className="flex flex-wrap justify-between gap-2">
                 <div className="flex gap-2">
-                  <Button onClick={() => setStep(0)}>Voltar</Button>
-                  <Button loading={generating} onClick={() => void generate()}>Gerar novamente</Button>
+                  <Button onClick={() => guard(() => { setResult(null); reset([]); setStep(0) })}>Voltar</Button>
+                  {result.status !== 'manual' && <Button loading={generating} onClick={() => guard(() => void generate())}>Gerar novamente</Button>}
                 </div>
                 <Button variant="primary" onClick={() => setStep(2)}>Continuar</Button>
               </div>
@@ -370,6 +406,15 @@ export function NewSchedulePage() {
           </Card>
         </div>
       )}
+      <ConfirmDialog
+        open={pending !== null}
+        title="Descartar a escala atual?"
+        message="Você tem alterações que ainda não foram salvas. Elas serão perdidas."
+        confirmLabel="Descartar e continuar"
+        danger
+        onCancel={() => setPending(null)}
+        onConfirm={() => { pending?.(); setPending(null) }}
+      />
     </div>
   )
 }

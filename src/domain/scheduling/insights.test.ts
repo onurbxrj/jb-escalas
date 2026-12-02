@@ -105,6 +105,11 @@ describe('mensagem objetiva de déficit', () => {
 })
 
 describe('edição manual: troca e alterações pendentes', () => {
+  it('retirar uma pessoa conta como alteração pendente', () => {
+    const both = [...mondayToFriday('a'), ...mondayToFriday('b')]
+    expect(changedKeys(both, mondayToFriday('a')).size).toBe(7)
+  })
+
   const base = [work('a', '2026-03-02'), off('b', '2026-03-02')]
 
   it('troca o dia de dois funcionários', () => {

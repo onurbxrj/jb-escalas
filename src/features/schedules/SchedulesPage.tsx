@@ -63,7 +63,7 @@ export function SchedulesPage() {
       {(q.loading || lookups.loading) && <TableSkeleton rows={6} cols={5} />}
       {q.error && <ErrorBox message={q.error} onRetry={() => void q.reload()} />}
       {!q.loading && !q.error && rows.length === 0 && (
-        <EmptyState title="Nenhuma escala encontrada" action={<Link to="/escalas/nova"><Button variant="primary"><Plus className="size-4" aria-hidden /> Gerar a primeira escala</Button></Link>}>
+        <EmptyState title="Nenhuma escala encontrada" action={<Link to="/escalas/nova"><Button variant="primary"><Plus className="size-4" aria-hidden /> Criar a primeira escala</Button></Link>}>
           Ajuste os filtros ou gere uma nova escala.
         </EmptyState>
       )}
