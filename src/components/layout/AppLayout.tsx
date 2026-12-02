@@ -19,16 +19,32 @@ import { NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '@/app/auth'
 import { IconButton, Menu } from '@/components/ui'
 
-const items = [
-  { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
-  { to: '/lojas', label: 'Lojas', icon: Store },
-  { to: '/funcionarios', label: 'Funcionários', icon: Users },
-  { to: '/turnos', label: 'Turnos', icon: Clock },
-  { to: '/escalas', label: 'Escalas', icon: CalendarDays },
-  { to: '/simulador', label: 'Simulador 5x2', icon: Calculator },
-  { to: '/configuracoes', label: 'Configurações', icon: Settings },
-  { to: '/ajuda', label: 'Ajuda', icon: CircleHelp },
-]
+const groups = [
+  {
+    title: 'Operação',
+    items: [
+      { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
+      { to: '/escalas', label: 'Escalas', icon: CalendarDays },
+    ],
+  },
+  {
+    title: 'Cadastros',
+    items: [
+      { to: '/lojas', label: 'Lojas', icon: Store },
+      { to: '/turnos', label: 'Turnos', icon: Clock },
+      { to: '/funcionarios', label: 'Funcionários', icon: Users },
+    ],
+  },
+  {
+    title: 'Apoio',
+    items: [
+      { to: '/simulador', label: 'Simulador 5x2', icon: Calculator },
+      { to: '/configuracoes', label: 'Configurações', icon: Settings },
+      { to: '/ajuda', label: 'Ajuda', icon: CircleHelp },
+    ],
+  },
+] as { title: string; items: { to: string; label: string; icon: typeof Store; end?: boolean }[] }[]
+const items = groups.flatMap((g) => g.items)
 
 const STORAGE_KEY = 'jb-escalas:menu-recolhido'
 
@@ -45,8 +61,11 @@ function Brand({ compact }: { compact?: boolean }) {
 
 function Nav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   return (
-    <nav aria-label="Menu principal" className="flex-1 space-y-1 px-2 py-2">
-      {items.map(({ to, label, icon: Icon, end }) => (
+    <nav aria-label="Menu principal" className="flex-1 overflow-y-auto px-2 py-2">
+      {groups.map((g) => (
+        <div key={g.title} className="pb-3">
+          {!collapsed && <p className="px-3 pb-1 text-caption font-medium text-white/60">{g.title}</p>}
+      {g.items.map(({ to, label, icon: Icon, end }) => (
         <NavLink
           key={to}
           to={to}
@@ -67,6 +86,8 @@ function Nav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () =>
             </>
           )}
         </NavLink>
+      ))}
+        </div>
       ))}
     </nav>
   )

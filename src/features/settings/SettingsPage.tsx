@@ -106,7 +106,7 @@ function RuleForm({ rule, onDone, onCancel }: { rule: WorkRuleRow | null; onDone
         }
       })}
     >
-      <p className="rounded-md bg-warn-soft p-2 text-xs text-warn-fg">
+      <p className="rounded-control bg-warn-soft p-2 text-caption text-warn-fg">
         Estes parâmetros devem ser confirmados pelo RH ou assessoria trabalhista antes do uso oficial. Marque “Validado pelo RH” somente após essa confirmação.
       </p>
       <Field label="Nome do perfil" error={e.name?.message}>{(id) => <Input id={id} {...form.register('name')} />}</Field>
@@ -121,7 +121,7 @@ function RuleForm({ rule, onDone, onCancel }: { rule: WorkRuleRow | null; onDone
         <Field label="Vigência: início" error={e.valid_from?.message}>{(id) => <Input id={id} type="date" {...form.register('valid_from')} />}</Field>
         <Field label="Vigência: fim (opcional)">{(id) => <Input id={id} type="date" {...form.register('valid_to')} />}</Field>
       </div>
-      <div className="flex flex-wrap gap-4 text-sm">
+      <div className="flex flex-wrap gap-4 text-body">
         <label className="flex items-center gap-2"><input type="checkbox" {...form.register('require_consecutive_days_off')} /> Folgas consecutivas obrigatórias</label>
         <label className="flex items-center gap-2"><input type="checkbox" {...form.register('is_default')} /> Perfil padrão da empresa</label>
         <label className="flex items-center gap-2"><input type="checkbox" {...form.register('rh_validated')} /> Validado pelo RH</label>
@@ -143,7 +143,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted">Parâmetros trabalhistas com vigência. Escalas só podem ser aprovadas com regras validadas pelo RH.</p>
+        <p className="text-body text-muted">Parâmetros trabalhistas com vigência. Escalas só podem ser aprovadas com regras validadas pelo RH.</p>
         {isAdmin && <Button variant="primary" onClick={() => setEditing('new')}>Nova regra</Button>}
       </div>
       {q.loading && <TableSkeleton rows={3} cols={6} />}
@@ -214,7 +214,7 @@ function CatalogTab({ kind, isAdmin }: { kind: 'setores' | 'funcoes'; isAdmin: b
       )}
       {error && <ErrorBox message={error} />}
       {(depts.loading || roles.loading) && <TableSkeleton rows={4} cols={2} />}
-      <ul className="divide-y rounded-card border border-line bg-white text-sm">
+      <ul className="divide-y rounded-card border border-line bg-white text-body">
         {items.map((it) => (
           <li key={it.id} className="flex items-center justify-between px-3 py-2">
             <span>{it.name} {!it.active && <Badge>Inativo</Badge>}</span>
@@ -255,9 +255,9 @@ function UserForm({ stores, onDone, onCancel }: { stores: Store[]; onDone: () =>
       })}
     >
       {error && <ErrorBox message={error} />}
-      <Field label="Nome" error={errors.full_name?.message}>{(id) => <Input id={id} {...form.register('full_name')} />}</Field>
-      <Field label="E-mail" error={errors.email?.message}>{(id) => <Input id={id} type="email" autoComplete="off" {...form.register('email')} />}</Field>
-      <Field label="Senha inicial" error={errors.password?.message} hint="Ao menos 10 caracteres. Entregue à pessoa por um meio seguro.">{(id) => <Input id={id} type="password" autoComplete="new-password" {...form.register('password')} />}</Field>
+      <Field label="Nome" required error={errors.full_name?.message}>{(id) => <Input id={id} {...form.register('full_name')} />}</Field>
+      <Field label="E-mail" required error={errors.email?.message}>{(id) => <Input id={id} type="email" autoComplete="off" {...form.register('email')} />}</Field>
+      <Field label="Senha inicial" required error={errors.password?.message} hint="Ao menos 10 caracteres. Entregue à pessoa por um meio seguro.">{(id) => <Input id={id} type="password" autoComplete="new-password" {...form.register('password')} />}</Field>
       <Field label="Perfil">
         {(id) => (
           <Select id={id} {...form.register('role')}>
@@ -327,10 +327,10 @@ function UsersTab() {
                 <option value="manager">Gestor de loja</option>
                 <option value="admin">Administrador</option>
               </Select>
-              <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={p.active} onChange={(e) => setPending({ profile: p, role: p.role as 'admin' | 'manager', active: e.target.checked })} /> Ativo</label>
+              <label className="flex items-center gap-1 text-body"><input type="checkbox" checked={p.active} onChange={(e) => setPending({ profile: p, role: p.role as 'admin' | 'manager', active: e.target.checked })} /> Ativo</label>
             </div>
             {p.role === 'manager' && (
-              <div className="mt-2 flex flex-wrap gap-3 text-sm">
+              <div className="mt-2 flex flex-wrap gap-3 text-body">
                 {stores.map((s) => (
                   <label key={s.id} className="flex items-center gap-1">
                     <input type="checkbox" checked={mine.has(s.id)} onChange={async (e) => { const next = new Set(mine); if (e.target.checked) next.add(s.id); else next.delete(s.id); try { await setAccess(p.id, [...next]); void q.reload() } catch (x) { setError(friendlyError(x)) } }} /> {s.name}
@@ -418,7 +418,7 @@ export function SettingsPage() {
       <PageHelp topic="configuracoes" />
       <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
         {TABS.filter(([k]) => k !== 'usuarios' || isAdmin).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? 'border-brand font-semibold' : 'border-transparent text-muted'}`}>{l}</button>
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2 text-body ${tab === k ? 'border-brand font-semibold' : 'border-transparent text-muted'}`}>{l}</button>
         ))}
       </div>
       {tab === 'regras' && <RulesTab isAdmin={isAdmin} />}

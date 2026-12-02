@@ -39,7 +39,15 @@
   --color-leave-soft: #ede9fe; /* afastamento */
   --color-leave-fg: #6d28d9;
 
+  /* Turnos: faixa lateral da célula (por ordem de entrada); nunca é o único sinal */
+  --color-shift-1: #eab308;
+  --color-shift-2: #171717;
+  --color-shift-3: #0d9488;
+  --color-shift-4: #94a3b8;
+
   /* Tipografia */
+  --text-display: 2.75rem; /* chamada da tela de login */
+  --text-display--line-height: 1.08;
   --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --text-title: 1.5rem; /* título de página */
   --text-title--line-height: 2rem;
@@ -114,5 +122,46 @@ body {
   .print-area {
     box-shadow: none !important;
     border: none !important;
+  }
+}
+
+/* Listas no celular: cada linha da tabela vira um bloco legível (rótulo vem de data-label) */
+@media (max-width: 639px) {
+  .table-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table-cards,
+  .table-cards tbody {
+    display: block;
+  }
+  .table-cards tbody tr {
+    position: relative;
+    display: block;
+    padding: 0.75rem 3.5rem 0.75rem 0.75rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .table-cards tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .table-cards tbody td {
+    display: block;
+    padding: 0.125rem 0;
+    border: 0;
+  }
+  .table-cards tbody td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--color-muted-strong);
+  }
+  .table-cards tbody td[data-label] > * {
+    vertical-align: top;
+  }
+  .table-cards tbody td[data-actions] {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
   }
 }

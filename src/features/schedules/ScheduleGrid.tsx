@@ -17,8 +17,8 @@ export interface GridEmployee {
 export type Density = 'compact' | 'detailed'
 
 const KIND_STYLE: Record<Entry['kind'], string> = {
-  trabalho: 'bg-success-soft text-fg',
-  folga: 'bg-surface-2 text-muted-strong',
+  trabalho: 'bg-white text-fg shadow-card ring-1 ring-inset ring-line',
+  folga: 'text-muted-strong',
   ferias: 'bg-info-soft text-info-fg',
   afastamento: 'bg-leave-soft text-leave-fg',
   indisponivel: 'bg-warn-soft text-warn-fg',
@@ -27,6 +27,9 @@ const KIND_STYLE: Record<Entry['kind'], string> = {
 const net = (e: Entry | undefined) =>
   e?.kind === 'trabalho' && e.start !== undefined && e.end !== undefined ? e.end - e.start - (e.breakMinutes ?? 0) : 0
 
+
+/** Faixa de cor do turno, pela ordem de entrada. */
+export const SHIFT_BAR = ['bg-shift-1', 'bg-shift-2', 'bg-shift-3', 'bg-shift-4']
 
 /** Texto principal e secundário da célula (a cor nunca é o único sinal). */
 function cellText(e: Entry | undefined, density: Density, shiftName?: string): { main: string; sub?: string } {
@@ -68,6 +71,8 @@ interface CellProps {
   conflicts: Violation[]
   density: Density
   shiftName?: string
+  /** classe da faixa de cor do turno */
+  shiftBar?: string
   selected: boolean
   dirty: boolean
   onSelect?: (employeeId: string, date: DateStr) => void
@@ -76,12 +81,12 @@ interface CellProps {
   onDropAt?: (cell: CellRef) => void
 }
 
-const Cell = memo(function Cell({ employee, date, entry, conflicts, density, shiftName, selected, dirty, onSelect, onDragFrom, onDropAt }: CellProps) {
+const Cell = memo(function Cell({ employee, date, entry, conflicts, density, shiftName, shiftBar, selected, dirty, onSelect, onDragFrom, onDropAt }: CellProps) {
   const [over, setOver] = useState(false)
   const t = cellText(entry, density, shiftName)
   const hasConflict = conflicts.length > 0
   const tip = describe(employee.name, date, entry, conflicts, density, shiftName)
-  const cls = `relative flex w-full flex-col items-center justify-center rounded-control px-1.5 text-center leading-tight ${
+  const cls = `relative flex w-full flex-col items-center justify-center overflow-hidden rounded-control px-1.5 text-center leading-tight ${
     density === 'detailed' ? 'min-h-[52px] py-1.5 text-caption' : 'min-h-[34px] py-1 text-caption'
   } ${hasConflict ? 'bg-danger-soft text-danger-fg ring-2 ring-inset ring-danger' : entry ? KIND_STYLE[entry.kind] : 'text-muted'} ${selected || over ? 'outline outline-2 outline-offset-1 outline-info' : ''}`
   const cell = { employeeId: employee.id, date }
@@ -97,7 +102,8 @@ const Cell = memo(function Cell({ employee, date, entry, conflicts, density, shi
     : {}
   const inner = (
     <>
-      <span className={`flex items-center gap-1 whitespace-nowrap ${entry?.kind !== 'trabalho' && entry ? 'font-semibold' : 'font-medium'}`}>
+      {entry?.kind === 'trabalho' && !hasConflict && <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${shiftBar ?? 'bg-line-strong'}`} />}
+      <span className={`flex items-center gap-1 whitespace-nowrap ${entry?.kind === 'folga' ? 'font-normal' : 'font-semibold'}`}>
         {hasConflict && <AlertTriangle className="size-3 shrink-0" aria-hidden />}
         <span className="num">{t.main}</span>
       </span>{' '}
@@ -133,6 +139,8 @@ export interface GridProps {
   collapsed: Set<string>
   onToggleDept: (dept: string) => void
   shiftNames: Map<string, string>
+  /** classe da faixa de cor por turno */
+  shiftBars: Map<string, string>
   onCell?: (employeeId: string, date: DateStr) => void
   /** arrastar uma célula sobre outra */
   onMove?: (from: CellRef, to: CellRef) => void
@@ -166,6 +174,7 @@ export function ScheduleGrid(p: GridProps) {
   const depts = useMemo(() => {
     const m = new Map<string, GridEmployee[]>()
     for (const e of p.employees) m.set(e.department, [...(m.get(e.department) ?? []), e])
+    for (const list of m.values()) list.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
   }, [p.employees])
 
@@ -177,11 +186,11 @@ export function ScheduleGrid(p: GridProps) {
   }
 
   return (
-    <div className="relative max-h-[68vh] overflow-auto rounded-card border border-line bg-white" tabIndex={0} aria-label="Área da escala, role para ver mais dias e funcionários">
+    <div className="relative max-h-[68vh] overflow-auto rounded-card border border-line bg-white shadow-card" tabIndex={0} aria-label="Área da escala, role para ver mais dias e funcionários">
       <table className="w-full border-separate border-spacing-0 text-body" aria-label="Escala de trabalho">
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 top-0 z-30 min-w-[210px] border-b border-r border-line bg-surface px-3 py-2 text-left text-caption font-semibold uppercase tracking-wide text-muted-strong">
+            <th scope="col" className="sticky left-0 top-0 z-30 min-w-[132px] sm:min-w-[210px] border-b border-r border-line bg-surface px-3 py-2 text-left text-caption font-semibold uppercase tracking-wide text-muted-strong">
               Funcionário
             </th>
             {p.days.map((d) => {
@@ -202,8 +211,8 @@ export function ScheduleGrid(p: GridProps) {
                     className="w-full rounded-control px-1 hover:bg-black/5 disabled:cursor-default"
                     aria-label={`${WEEKDAY_SHORT[wd]} ${dm(d)}${hol ? ' Feriado' : isToday ? ' Hoje' : ''}${miss ? ` Déficit ${miss}` : ''}${peakText ? ` ${peakText}` : ''}. ${WEEKDAY_LABELS[wd]}${hol ? `, feriado: ${hol}` : ''}${miss ? `, faltam ${miss} funcionário(s)` : ''}`}
                   >
-                    <span className="block text-caption font-semibold uppercase">{WEEKDAY_SHORT[wd]}</span>{' '}
-                    <span className="num block text-body font-semibold">{dm(d)}</span>{' '}
+                    <span className="block text-caption font-medium uppercase tracking-wide text-muted-strong">{WEEKDAY_SHORT[wd]}</span>{' '}
+                    <span className="num block text-body font-bold">{dm(d)}</span>{' '}
                     {hol && (
                       <span className="flex items-center justify-center gap-1 text-[11px] font-medium text-ink">
                         <Flag className="size-3" aria-hidden /> Feriado
@@ -257,8 +266,8 @@ export function ScheduleGrid(p: GridProps) {
                     return (
                       <tr key={emp.id} className="group">
                         <th scope="row" className="sticky left-0 z-10 border-b border-r border-line bg-white px-3 py-1.5 text-left group-hover:bg-surface">
-                          <span className="block max-w-[200px] truncate font-medium" title={emp.name}>{emp.name}</span>
-                          <span className="block max-w-[200px] truncate text-caption font-normal text-muted-strong" title={emp.role}>{emp.role}</span>
+                          <span className="block max-w-[116px] truncate font-medium sm:max-w-[200px]" title={emp.name}>{emp.name}</span>
+                          <span className="block max-w-[116px] truncate text-caption font-normal sm:max-w-[200px] text-muted-strong" title={emp.role}>{emp.role}</span>
                         </th>
                         {p.days.map((d) => {
                           const e = entryMap.get(`${emp.id}|${d}`)
@@ -274,6 +283,7 @@ export function ScheduleGrid(p: GridProps) {
                                 conflicts={conflictMap.get(`${emp.id}|${d}`) ?? []}
                                 density={p.density}
                                 shiftName={e?.shiftId ? p.shiftNames.get(e.shiftId) : undefined}
+                                shiftBar={e?.shiftId ? p.shiftBars.get(e.shiftId) : undefined}
                                 selected={p.selected?.employeeId === emp.id && p.selected.date === d}
                                 dirty={p.dirtyKeys?.has(`${emp.id}|${d}`) ?? false}
                                 onSelect={p.onCell}
@@ -306,16 +316,19 @@ function FragmentRows({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
-export function Legend() {
+export function Legend({ shifts }: { shifts: { id: string; name: string; bar: string }[] }) {
   const items: [string, string][] = [
-    ['bg-success-soft', 'Trabalho (horário)'],
-    ['bg-surface-2', 'Folga'],
     ['bg-info-soft', 'Férias'],
     ['bg-leave-soft', 'Afastamento'],
     ['bg-warn-soft', 'Indisponível / déficit de cobertura'],
   ]
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-strong" aria-label="Legenda">
+      {shifts.map((s) => (
+        <li key={s.id} className="flex items-center gap-1.5">
+          <span aria-hidden className={`inline-block h-3 w-1 rounded-full ${s.bar}`} /> {s.name}
+        </li>
+      ))}
       {items.map(([c, l]) => (
         <li key={l} className="flex items-center gap-1.5">
           <span aria-hidden className={`inline-block size-3 rounded border border-line-strong ${c}`} /> {l}

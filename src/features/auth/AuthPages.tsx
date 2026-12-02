@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { FileDown, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
@@ -8,19 +9,72 @@ import { useAuth } from '@/app/auth'
 import { Button, ErrorBox, Field, Input, Spinner } from '@/components/ui'
 import { friendlyError, supabase, supabaseConfigured } from '@/lib/supabase'
 
-function Shell({ title, children }: { title: string; children: ReactNode }) {
+const WEEK = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM']
+const ROWS = 7
+
+/** A própria escala 5x2 como desenho: cinco dias cheios, dois de folga, girando pela equipe. */
+function RotationMotif() {
   return (
-    <div className="flex min-h-full items-center justify-center bg-surface p-4">
-      <div className="w-full max-w-sm rounded-card border border-line bg-white p-6 shadow-sm">
-        <p className="mb-1 text-2xl font-bold">
-          JB <span className="rounded bg-brand px-1">Escalas</span>
-        </p>
-        <h1 className="mb-4 text-sm text-muted">{title}</h1>
-        {!supabaseConfigured && (
-          <ErrorBox message="Configuração ausente: defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY (veja .env.example)." />
-        )}
-        {children}
-      </div>
+    <div aria-hidden className="grid grid-cols-7 gap-2">
+      {WEEK.map((d) => <span key={d} className="pb-1 text-center text-caption font-semibold text-white/60">{d}</span>)}
+      {Array.from({ length: ROWS * 7 }, (_, i) => {
+        const row = Math.floor(i / 7)
+        const off = (i % 7) === (row + 5) % 7 || (i % 7) === (row + 6) % 7
+        return <span key={i} className={`h-10 rounded-control ${off ? 'bg-brand' : 'bg-white/10'}`} />
+      })}
+    </div>
+  )
+}
+
+function Mark({ onDark }: { onDark?: boolean }) {
+  return (
+    <p className="flex items-center gap-3">
+      <span aria-hidden className={`flex size-10 items-center justify-center rounded-control text-body font-bold ${onDark ? 'bg-brand text-ink' : 'bg-ink text-brand'}`}>JB</span>
+      <span className={`text-heading font-bold tracking-tight ${onDark ? 'text-white' : 'text-fg'}`}>JB Escalas</span>
+    </p>
+  )
+}
+
+const POINTS = [
+  { icon: RefreshCw, text: 'Folgas e domingos em rodízio pela equipe' },
+  { icon: ShieldCheck, text: 'Cobertura mínima e horário de pico conferidos' },
+  { icon: FileDown, text: 'PDF, Excel, imagem e texto para WhatsApp' },
+]
+
+function Shell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+  return (
+    <div className="grid min-h-full bg-white lg:grid-cols-[minmax(420px,5fr)_7fr]">
+      <main className="flex flex-col px-6 py-6 sm:px-12 sm:py-12">
+        <Mark />
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
+          <h1 className="text-title font-bold tracking-tight">{title}</h1>
+          {subtitle && <p className="mt-1 mb-6 text-body text-muted-strong">{subtitle}</p>}
+          {!subtitle && <div className="mb-6" />}
+          {!supabaseConfigured && (
+            <ErrorBox message="Configuração ausente: defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY (veja .env.example)." />
+          )}
+          {children}
+        </div>
+        <p className="text-caption text-muted">Grupo JB Pescados · acesso restrito à equipe autorizada</p>
+      </main>
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-ink p-12 text-white lg:flex">
+        <div className="max-w-xl">
+          <p className="max-w-md text-display font-bold tracking-tight text-balance">
+            Escala 5x2 sem <span className="text-brand">buraco</span> no balcão.
+          </p>
+          <p className="mt-4 max-w-md text-heading text-white/75">Monta a semana, confere as regras e mostra quem falta, dia por dia e turno por turno.</p>
+          <ul className="mt-8 space-y-3">
+            {POINTS.map(({ icon: Icon, text }) => (
+              <li key={text} className="flex items-center gap-3 text-body">
+                <Icon className="size-5 shrink-0 text-brand" aria-hidden /> {text}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="mt-12 -mb-24">
+          <RotationMotif />
+        </div>
+      </aside>
     </div>
   )
 }
@@ -43,7 +97,7 @@ export function LoginPage() {
   if (session) return <Navigate to="/" replace />
 
   return (
-    <Shell title="Entre para gerenciar as escalas.">
+    <Shell title="Acesse sua conta" subtitle="Entre para gerenciar as escalas da sua loja.">
       <form
         className="space-y-3"
         onSubmit={handleSubmit(async (v) => {
@@ -63,8 +117,8 @@ export function LoginPage() {
         <Button type="submit" variant="primary" className="w-full" loading={isSubmitting}>
           Entrar
         </Button>
-        <p className="text-center text-sm">
-          <Link to="/recuperar-senha" className="text-muted underline">
+        <p className="text-center text-body">
+          <Link to="/recuperar-senha" className="text-muted-strong underline underline-offset-4">
             Esqueci minha senha
           </Link>
         </p>
@@ -83,9 +137,9 @@ export function ForgotPasswordPage() {
   } = useForm({ resolver: zodResolver(z.object({ email: z.string().min(1, 'Informe o e-mail.').email('E-mail inválido.') })) })
 
   return (
-    <Shell title="Recuperar senha">
+    <Shell title="Recuperar senha" subtitle="Enviaremos um link para o seu e-mail.">
       {sent ? (
-        <p className="text-sm">Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha.</p>
+        <p className="text-body">Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha.</p>
       ) : (
         <form
           className="space-y-3"
@@ -108,8 +162,8 @@ export function ForgotPasswordPage() {
           </Button>
         </form>
       )}
-      <p className="mt-4 text-center text-sm">
-        <Link to="/login" className="text-muted underline">
+      <p className="mt-4 text-center text-body">
+        <Link to="/login" className="text-muted-strong underline underline-offset-4">
           Voltar ao login
         </Link>
       </p>
@@ -138,7 +192,7 @@ export function ResetPasswordPage() {
   return (
     <Shell title="Criar nova senha">
       {!session ? (
-        <p className="text-sm">Abra o link enviado por e-mail para redefinir a senha.</p>
+        <p className="text-body">Abra o link enviado por e-mail para redefinir a senha.</p>
       ) : (
         <form
           className="space-y-3"

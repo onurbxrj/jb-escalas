@@ -121,10 +121,13 @@ export function Field({
   label,
   error,
   hint,
+  required,
   children,
   className,
 }: {
   label: string
+  /** marca com asterisco (só visual) e informa aria-required */
+  required?: boolean
   error?: string
   hint?: string
   children: (id: string) => ReactNode
@@ -134,15 +137,16 @@ export function Field({
   const msgId = `${id}-msg`
   const control = children(id)
   const enhanced =
-    isValidElement(control) && (error || hint)
+    isValidElement(control) && (error || hint || required)
       ? cloneElement(control as ReactElement<Record<string, unknown>>, {
           'aria-invalid': error ? true : undefined,
-          'aria-describedby': msgId,
+          'aria-describedby': error || hint ? msgId : undefined,
+          'aria-required': required || undefined,
         })
       : control
   return (
     <div className={cx('space-y-1', className)}>
-      <label htmlFor={id} className="block text-body font-medium">
+      <label htmlFor={id} className={cx('block text-body font-medium', required && "after:ml-0.5 after:text-danger-fg after:content-['*']")}>
         {label}
       </label>
       {Children.only(enhanced)}
@@ -153,6 +157,16 @@ export function Field({
       )}
     </div>
   )
+}
+
+/** Barra de ações presa ao rodapé: o próximo passo fica sempre à vista. */
+export function ActionBar({ children }: { children: ReactNode }) {
+  return <div className="no-print sticky -bottom-4 z-20 -mx-4 -mb-4 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-white px-4 py-3 md:-bottom-6 md:-mx-6 md:-mb-6 md:px-6">{children}</div>
+}
+
+/** Rodapé de formulário dentro de Modal: Cancelar e Salvar ficam visíveis durante a rolagem. */
+export function ModalActions({ children }: { children: ReactNode }) {
+  return <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex flex-wrap justify-end gap-2 border-t border-line bg-white px-6 py-4">{children}</div>
 }
 
 /* ---------- Superfícies ---------- */

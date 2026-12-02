@@ -112,7 +112,12 @@ test.describe.serial('acessibilidade (WCAG 2.2 AA) e responsividade', () => {
       const ctx = await browser.newContext({ viewport: { width: v.w, height: v.h }, locale: 'pt-BR', hasTouch: v.w < 800 })
       const page = await ctx.newPage()
       await login(page)
-      const overflow = async () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      // a página e a área de conteúdo (que rola por conta própria) não podem ter conteúdo cortado na lateral
+      const overflow = async () =>
+        page.evaluate(() => {
+          const main = document.querySelector('main')
+          return Math.max(document.documentElement.scrollWidth - window.innerWidth, main ? main.scrollWidth - main.clientWidth : 0)
+        })
       const offenders = () =>
         page.evaluate(() =>
           [...document.querySelectorAll('body *')]
@@ -123,6 +128,8 @@ test.describe.serial('acessibilidade (WCAG 2.2 AA) e responsividade', () => {
       for (const [name, url, ready] of [
         ['visao', '/', 'Visão geral'],
         ['funcionarios', '/funcionarios', 'Funcionários'],
+        ['lojas', '/lojas', 'Lojas'],
+        ['turnos', '/turnos', 'Turnos'],
         ['escalas', '/escalas', 'Escalas'],
         ['simulador', '/simulador', 'Simulador 5x2'],
         ['configuracoes', '/configuracoes', 'Configurações'],
@@ -132,7 +139,20 @@ test.describe.serial('acessibilidade (WCAG 2.2 AA) e responsividade', () => {
         await page.waitForLoadState('networkidle')
         expect(await overflow(), `${name} em ${v.w}px: ${JSON.stringify(await offenders())}`).toBeLessThanOrEqual(1)
       }
+      // assistente: passo 1 com a loja carregada
+      await page.goto('/escalas/nova')
+      await page.getByLabel('Loja', { exact: true }).selectOption({ label: 'Peixaria JB de Bangu' })
+      await expect(page.getByText('Configuração carregada')).toBeVisible()
+      expect(await overflow(), `nova escala em ${v.w}px: ${JSON.stringify(await offenders())}`).toBeLessThanOrEqual(1)
+
       await page.goto(editorPath)
+      if (v.w < 640) {
+        // celular: um dia por vez; a tabela continua disponível
+        await expect(page.getByRole('list', { name: /Equipe em/ })).toBeVisible()
+        expect(await overflow(), `editor por dia em ${v.w}px`).toBeLessThanOrEqual(1)
+        await page.screenshot({ path: path.join(OUT, `resp-${v.w}-editor-dia.png`) })
+        await page.getByRole('button', { name: 'Tabela' }).click()
+      }
       await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeVisible()
       expect(await overflow(), `editor em ${v.w}px: ${JSON.stringify(await offenders())}`).toBeLessThanOrEqual(1)
       await page.screenshot({ path: path.join(OUT, `resp-${v.w}-editor.png`) })

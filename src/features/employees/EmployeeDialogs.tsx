@@ -70,9 +70,9 @@ export function AbsencesDialog({ employee, onClose }: { employee: EmployeeRow; o
       {q.loading ? (
         <Skeleton className="h-24" />
       ) : (q.data ?? []).length === 0 ? (
-        <p className="text-sm text-muted">Nenhum registro.</p>
+        <p className="text-body text-muted">Nenhum registro.</p>
       ) : (
-        <ul className="divide-y text-sm">
+        <ul className="divide-y text-body">
           {(q.data ?? []).map((a: UnavailabilityRow) => (
             <li key={a.id} className="flex items-center justify-between py-2">
               <span>
@@ -123,14 +123,14 @@ export function ScheduleDialog({ employee, onClose }: { employee: EmployeeRow; o
   }, [employee.id])
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">
+      <p className="text-body text-muted">
         Jornada contratual: <strong>{formatDuration(employee.weekly_minutes)}</strong> por semana, regime 5x2. Próximos dias nas escalas vigentes (aprovadas e rascunhos):
       </p>
       {q.loading && <Skeleton className="h-24" />}
       {q.error && <ErrorBox message={q.error} />}
-      {!q.loading && !q.error && (q.data ?? []).length === 0 && <p className="text-sm text-muted">Nenhuma escala com datas futuras para este funcionário.</p>}
+      {!q.loading && !q.error && (q.data ?? []).length === 0 && <p className="text-body text-muted">Nenhuma escala com datas futuras para este funcionário.</p>}
       {(q.data ?? []).length > 0 && (
-        <ul className="max-h-80 divide-y overflow-auto text-sm">
+        <ul className="max-h-80 divide-y overflow-auto text-body">
           {(q.data ?? []).map((r) => (
             <li key={r.date + r.schedules.version} className="flex items-center justify-between py-1">
               <span>
@@ -156,7 +156,7 @@ export function TransferDialog({ employee, stores, onDone, onCancel }: { employe
   const [busy, setBusy] = useState(false)
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">Escalas já aprovadas não são alteradas. Turno padrão e turnos permitidos serão limpos (turnos pertencem à loja).</p>
+      <p className="text-body text-muted">Escalas já aprovadas não são alteradas. Turno padrão e turnos permitidos serão limpos (turnos pertencem à loja).</p>
       <Field label="Nova loja">
         {(id) => (
           <Select id={id} value={to} onChange={(e) => setTo(e.target.value)}>

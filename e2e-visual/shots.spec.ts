@@ -99,7 +99,7 @@ test('capturas celular', async ({ browser }) => {
   await shot(page, 'm01-painel', true)
   await page.goto('/escalas'); await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: /Peixaria JB de Bangu/ }).first().click()
-  await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeVisible()
+  await expect(page.getByRole('list', { name: /Equipe em/ })).toBeVisible()
   await shot(page, 'm02-editor', true)
   await page.goto('/funcionarios'); await page.waitForLoadState('networkidle')
   await shot(page, 'm03-funcionarios')

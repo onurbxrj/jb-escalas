@@ -5,15 +5,18 @@ import { Button, IconButton, Segmented, Select, useToast } from '@/components/ui
 import { WEEKDAY_LABELS, WEEKDAY_SHORT, addDays, eachDay, startOfWeek, weekdayMon0, dm } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
 import { computeImpact, coverageSummary } from '@/domain/scheduling/insights'
+import { formatDuration } from '@/domain/calculations/time'
 import { isMovable, paintCell, swapCells } from '@/domain/scheduling/manual'
 import type { CellRef } from '@/domain/scheduling/manual'
 import type { Entry, ScheduleContext } from '@/domain/scheduling/types'
 import type { ValidationResult } from '@/domain/validation/validateSchedule'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { BrushBar } from './BrushBar'
 import { CellDrawer } from './CellDrawer'
 import type { ApplyOptions } from './CellDrawer'
 import { CoveragePanel } from './CoveragePanel'
-import { Legend, ScheduleGrid } from './ScheduleGrid'
+import { DayList } from './DayList'
+import { Legend, SHIFT_BAR, ScheduleGrid } from './ScheduleGrid'
 import type { Density, GridEmployee } from './ScheduleGrid'
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
@@ -63,6 +66,10 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
   const [dayDetail, setDayDetail] = useState<DateStr | null>(null)
   const [brush, setBrush] = useState('select')
   const toast = useToast()
+  const isPhone = useMediaQuery('(max-width: 639px)')
+  const [phoneView, setPhoneView] = useState<'dia' | 'tabela'>('dia')
+  const [phoneDay, setPhoneDay] = useState<DateStr | null>(null)
+  const byDay = isPhone && phoneView === 'dia'
   const [filtersOpen, setFiltersOpen] = useState(false)
 
   const days = view === 'mes' ? allDays : allDays.slice(week * 7, week * 7 + 7)
@@ -70,6 +77,11 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
   const last = days[days.length - 1] as DateStr
 
   const shiftNames = useMemo(() => new Map(p.ctx.shifts.map((s) => [s.id, s.name])), [p.ctx.shifts])
+  const shiftLegend = useMemo(() => {
+    const used = new Set(p.entries.map((e) => e.shiftId))
+    return [...p.ctx.shifts].sort((a, b) => a.start - b.start || a.name.localeCompare(b.name, 'pt-BR')).map((s, i) => ({ id: s.id, name: s.name, bar: SHIFT_BAR[i % SHIFT_BAR.length] as string, used: used.has(s.id) }))
+  }, [p.ctx.shifts, p.entries])
+  const shiftBars = useMemo(() => new Map(shiftLegend.map((s) => [s.id, s.bar])), [shiftLegend])
   const departments = useMemo(() => [...new Set(p.employees.map((e) => e.department))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [p.employees])
   const filtered = useMemo(
     () => p.employees.filter((e) => (deptF === 'all' || e.department === deptF) && (empF === 'all' || e.id === empF)),
@@ -113,10 +125,30 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
   const periodLabel = view === 'semana' ? `${WEEKDAY_SHORT[weekdayMon0(first)]} ${dm(first)} a ${WEEKDAY_SHORT[weekdayMon0(last)]} ${dm(last)}` : `${month} de ${p.periodStart.slice(0, 4)}`
   const selectedEntry = selected ? p.entries.find((e) => e.employeeId === selected.employeeId && e.date === selected.date) : undefined
 
+  const day = phoneDay && days.includes(phoneDay) ? phoneDay : days.includes(p.today) ? p.today : first
+  const visible = new Set(filtered.map((e) => e.id))
+  const minutes = p.entries.reduce((sum, e) => (e.kind === 'trabalho' && visible.has(e.employeeId) && e.date >= first && e.date <= last && e.start !== undefined && e.end !== undefined ? sum + e.end - e.start - (e.breakMinutes ?? 0) : sum), 0)
+  const open = shownSummary.days.reduce((sum, d) => sum + d.byDepartment.reduce((s, x) => s + x.missing, 0), 0) + [...peakByDate.values()].reduce((s, n) => s + n, 0)
+  const stats = [
+    { label: 'Pessoas na grade', value: String(filtered.length) },
+    { label: 'Horas no período', value: formatDuration(minutes) },
+    { label: 'Vagas em aberto', value: String(open), tone: open > 0 ? 'text-warn-fg' : 'text-success-fg' },
+    { label: 'Conflitos de regra', value: String(p.validation.conflicts.length), tone: p.validation.conflicts.length > 0 ? 'text-danger-fg' : 'text-success-fg' },
+  ]
+
   return (
     <div className="space-y-4">
+      <div className="no-print rounded-card border border-line bg-white shadow-card">
+      <dl className="grid grid-cols-2 border-b border-line sm:grid-cols-4">
+        {stats.map((s) => (
+          <div key={s.label} className="px-4 py-2 sm:py-3">
+            <dt className="text-caption text-muted-strong">{s.label}</dt>
+            <dd className={`num text-heading font-bold sm:text-title ${s.tone ?? ''}`}>{s.value}</dd>
+          </div>
+        ))}
+      </dl>
       {/* barra de ferramentas */}
-      <div className="no-print flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-line bg-white p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
         {p.storeSelect ? (
           <Select aria-label="Loja" className="w-auto! max-w-[240px] font-medium" value={p.storeSelect.value} onChange={(e) => p.storeSelect?.onChange(e.target.value)}>
             {p.storeSelect.options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -136,11 +168,16 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
             <Button size="sm" onClick={() => setWeek(startWeek)}>Hoje</Button>
           )}
         </div>
-        <Segmented label="Visualização" value={view} onChange={setView} options={[{ value: 'semana', label: 'Semanal' }, { value: 'mes', label: 'Mensal' }]} />
-        <Segmented label="Densidade" value={density} onChange={setDensity} options={[{ value: 'compact', label: 'Compacto' }, { value: 'detailed', label: 'Detalhado' }]} />
+        {isPhone && <Segmented label="Leitura da escala" value={phoneView} onChange={setPhoneView} options={[{ value: 'dia', label: 'Por dia' }, { value: 'tabela', label: 'Tabela' }]} />}
+        {!byDay && <><Segmented label="Visualização" value={view} onChange={setView} options={[{ value: 'semana', label: 'Semanal' }, { value: 'mes', label: 'Mensal' }]} />
+        <Segmented label="Densidade" value={density} onChange={setDensity} options={[{ value: 'compact', label: 'Compacto' }, { value: 'detailed', label: 'Detalhado' }]} /></>}
         <Button size="sm" className="sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
           Filtros{deptF !== 'all' || empF !== 'all' ? ' (ativos)' : ''}
         </Button>
+        {p.actions && <div className="ml-auto flex flex-wrap items-center gap-2">{p.actions}</div>}
+      </div>
+      <div className={`flex-wrap items-center justify-between gap-3 border-t border-line p-3 ${p.edit || filtersOpen ? 'flex' : 'hidden sm:flex'}`}>
+        {p.edit && <BrushBar value={brush} shifts={brushShifts} onChange={chooseBrush} />}
         <div className={filtersOpen ? 'flex w-full flex-wrap gap-2' : 'hidden gap-2 sm:flex sm:flex-wrap'}>
         <Select aria-label="Filtrar por setor" className="w-auto!" value={deptF} onChange={(e) => { setDeptF(e.target.value); setEmpF('all') }}>
           <option value="all">Todos os setores</option>
@@ -151,11 +188,12 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
           {p.employees.filter((e) => deptF === 'all' || e.department === deptF).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
         </Select>
         </div>
-        {p.actions && <div className="ml-auto flex flex-wrap items-center gap-2">{p.actions}</div>}
+      </div>
       </div>
 
-      {p.edit && <BrushBar value={brush} shifts={brushShifts} onChange={chooseBrush} />}
-
+      {byDay ? (
+        <DayList employees={filtered} entries={p.entries} days={days} day={day} onDay={setPhoneDay} conflicts={p.validation.conflicts} holidays={p.holidays} today={p.today} deficitByDate={deficitByDate} peakByDate={peakByDate} shiftNames={shiftNames} shiftBars={shiftBars} dirtyKeys={p.dirtyKeys} onCell={p.edit ? onCell : undefined} />
+      ) : (
       <ScheduleGrid
         employees={filtered}
         entries={p.entries}
@@ -171,18 +209,21 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
         collapsed={collapsed}
         onToggleDept={toggleDept}
         shiftNames={shiftNames}
+        shiftBars={shiftBars}
         onCell={p.edit ? onCell : undefined}
         onMove={p.edit ? move : undefined}
         selected={selected}
         dirtyKeys={p.dirtyKeys}
         onDayClick={(d) => setDayDetail(d)}
       />
+      )}
       <div className="space-y-1">
-        <Legend />
+        <Legend shifts={shiftLegend.filter((s) => s.used)} />
         {(p.rangeStart !== p.periodStart || p.rangeEnd !== p.periodEnd) && (
           <p className="text-caption text-muted-strong">Dias esmaecidos estão fora do período escolhido: a escala é gerada em semanas completas para validar a transição entre semanas e meses.</p>
         )}
-        {p.edit && <p className="text-caption text-muted-strong">Clique em uma célula para editar, arraste para mover ou use o pincel. Um ponto escuro indica alteração ainda não salva.</p>}
+        {p.edit && byDay && <p className="text-caption text-muted-strong">Toque em uma pessoa para editar o dia dela.</p>}
+        {p.edit && !byDay && <p className="text-caption text-muted-strong">Clique em uma célula para editar, arraste para mover ou use o pincel. Um ponto escuro indica alteração ainda não salva.</p>}
       </div>
 
       <CoveragePanel summary={shownSummary} peaks={shownPeaks.filter((c) => deptF === 'all' || p.deptName(c.departmentId) === deptF)} deptName={p.deptName} shiftName={(id) => shiftNames.get(id) ?? id} selectedDay={dayDetail} onSelectDay={setDayDetail} />

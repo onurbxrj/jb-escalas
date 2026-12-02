@@ -1,8 +1,9 @@
-import { Check, Download, MoreHorizontal, Save, ShieldCheck, Undo2, UserPlus } from 'lucide-react'
+import { CalendarDays, Check, Download, MoreHorizontal, Save, ShieldCheck, Undo2, UserPlus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '@/app/auth'
 import {
+  ActionBar,
   Alert,
   Badge,
   Button,
@@ -222,6 +223,7 @@ export function ScheduleEditorPage() {
   return (
     <div className="space-y-4">
       <PageHeader
+        icon={CalendarDays}
         title={storeName || 'Escala'}
         subtitle={`${dmy(s.period_start)} a ${dmy(s.period_end)} · versão ${s.version}`}
         actions={
@@ -236,25 +238,25 @@ export function ScheduleEditorPage() {
                   loading={busy === 'validate'}
                   onClick={() => run('validate', async () => { if (dirty) await saveEditedDraft(id, entries, data, snapshot); else await persistValidation(id, snapshot); toast.success(snapshot.conflicts.length ? 'Validação concluída com violações' : 'Validação concluída'); await q.reload() })}
                 >
-                  <ShieldCheck className="size-4" aria-hidden /> <span className="max-sm:sr-only">Validar</span>
+                  <ShieldCheck className="size-4" aria-hidden /> <span>Validar</span>
                 </Button>
                 <Button variant={dirty ? 'primary' : 'secondary'} loading={busy === 'save'} disabled={!dirty} onClick={() => void save()}>
-                  <Save className="size-4" aria-hidden /> <span className="max-sm:sr-only">Salvar rascunho</span>
+                  <Save className="size-4" aria-hidden /> <span>Salvar rascunho</span>
                 </Button>
                 {isAdmin && (
                   <Button variant={dirty ? 'secondary' : 'primary'} disabled={dirty || !s.validated_at} onClick={() => setApproveOpen(true)} title={dirty ? 'Salve as alterações antes de aprovar' : !s.validated_at ? 'Valide a escala antes de aprovar' : undefined}>
-                    <Check className="size-4" aria-hidden /> <span className="max-sm:sr-only">Aprovar</span>
+                    <Check className="size-4" aria-hidden /> <span>Aprovar</span>
                   </Button>
                 )}
               </>
             )}
             {editable && (
               <Button onClick={() => { setAddId(''); setAddError(null); setAddOpen(true) }}>
-                <UserPlus className="size-4" aria-hidden /> <span className="max-sm:sr-only">Incluir funcionário</span>
+                <UserPlus className="size-4" aria-hidden /> <span>Incluir funcionário</span>
               </Button>
             )}
             {s.status === 'aprovada' && <Button variant="primary" onClick={() => setRevisionOpen(true)}>Criar nova versão</Button>}
-            <Button onClick={() => setExportOpen(true)}><Download className="size-4" aria-hidden /> <span className="max-sm:sr-only">Exportar</span></Button>
+            <Button onClick={() => setExportOpen(true)}><Download className="size-4" aria-hidden /> <span>Exportar</span></Button>
             <Menu
               label="Mais ações"
               trigger={<MoreHorizontal className="size-5" aria-hidden />}
@@ -272,13 +274,13 @@ export function ScheduleEditorPage() {
 
       <div className="space-y-2">
         {error && <ErrorBox message={error} />}
-        {dirty && <Alert tone="info" title={`${dirtyKeys.size} alteração(ões) não salva(s)`}>Salve o rascunho para validar e poder aprovar. Você pode desfazer com Ctrl+Z.</Alert>}
         {!dirty && editable && !s.validated_at && <Alert tone="warn" title="Validação pendente">Clique em “Validar” antes de aprovar.</Alert>}
         {rulesPending && <Alert tone="warn" title="Regras trabalhistas não validadas pelo RH">Esta escala pode ser salva como rascunho, mas não pode ser aprovada oficialmente.</Alert>}
         {s.status === 'aprovada' && <Alert tone="success" title="Escala aprovada">Ela não pode ser alterada diretamente. Para ajustar, crie uma nova versão em rascunho; a versão aprovada continua válida até a nova ser aprovada.</Alert>}
-        {validation.conflicts.length > 0 && <Alert tone="danger" title={`${validation.conflicts.length} violação(ões) de regra obrigatória`}>Os dias com conflito estão destacados em vermelho na grade. Veja o diagnóstico abaixo.</Alert>}
+        {validation.conflicts.length > 0 && <Alert tone="danger" title={`${validation.conflicts.length} violação(ões) de regra obrigatória`}>Os dias com conflito estão destacados em vermelho na grade. <a href="#diagnostico" className="font-semibold underline">Ver o que corrigir</a></Alert>}
         <div className="flex flex-wrap items-center gap-2 text-body">
           <Badge tone={gen.tone}>Geração: {gen.label}</Badge>
+          {editable && !dirty && <span className="num text-muted-strong">Salvo em {new Date(s.updated_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>}
           {s.approved_at && <span className="text-muted-strong">Aprovada em {new Date(s.approved_at).toLocaleString('pt-BR')}{dataset.approvedBy ? ` por ${dataset.approvedBy}` : ''}</span>}
           {s.justification && <span className="text-muted-strong">Justificativa: {s.justification}</span>}
         </div>
@@ -303,6 +305,16 @@ export function ScheduleEditorPage() {
       />
 
       <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} peaks={validation.peaks} warnings={validation.warnings} names={{ shift: shiftName, dept }} label={dm} />
+
+      {dirty && (
+        <ActionBar>
+          <p role="status" className="text-body font-semibold">{dirtyKeys.size} alteração(ões) não salva(s)</p>
+          <span className="flex gap-2">
+            <Button onClick={() => setDiscardOpen(true)}>Descartar</Button>
+            <Button variant="primary" loading={busy === 'save'} onClick={() => void save()}><Save className="size-4" aria-hidden /> Salvar agora</Button>
+          </span>
+        </ActionBar>
+      )}
 
       <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} dataset={dataset} initialModel={(params.get('modelo') as ExportModelId | null) ?? 'semanal'} />
 

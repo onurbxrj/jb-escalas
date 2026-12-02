@@ -10,15 +10,16 @@ const BRAND_SOFT = '#fef9c3'
 const TEXT = '#0f172a'
 const MUTED = '#475569'
 const LINE = '#cbd5e1'
+const HAIR = '#e2e8f0'
 const FILL: Partial<Record<CellKind, string>> = {
-  work: '#dcfce7',
-  off: '#e2e8f0',
+  work: '#ffffff',
+  off: '#f1f5f9',
   vacation: '#dbeafe',
   leave: '#ede9fe',
   unavailable: '#ffedd5',
   conflict: '#fee2e2',
-  group: BRAND_SOFT,
-  total: '#f1f5f9',
+  group: '#ffffff',
+  total: '#ffffff',
 }
 
 export interface PngPage {
@@ -46,16 +47,18 @@ function drawRow(c: CanvasRenderingContext2D, row: DocCell[], widths: number[], 
   for (const cell of row) {
     const span = cell.colSpan ?? 1
     const w = widths.slice(col, col + span).reduce((a, b) => a + b, 0)
-    let fill = head ? '#f1f5f9' : (cell.kind && FILL[cell.kind]) || '#ffffff'
-    if (cell.emphasis === 'sunday') fill = BRAND_SOFT
-    if (cell.emphasis === 'holiday') fill = BRAND
+    let fill = head ? INK : (cell.kind && FILL[cell.kind]) || '#ffffff'
+    if (cell.emphasis) fill = cell.emphasis === 'holiday' ? BRAND_SOFT : BRAND
     c.fillStyle = fill
     c.fillRect(x, y, w, h)
-    c.strokeStyle = LINE
-    c.lineWidth = 1
-    c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+    c.fillStyle = HAIR
+    c.fillRect(x, y + h - 1, w, 1)
+    if (cell.kind === 'group') {
+      c.fillStyle = BRAND
+      c.fillRect(x, y + h * 0.22, 4, h * 0.56)
+    }
 
-    const bold = head || !!cell.bold || cell.kind === 'group'
+    const bold = cell.kind !== 'off' && (head || !!cell.bold || cell.kind === 'group' || cell.kind === 'work')
     const px = PNG.font.body
     const measure = (t: string, p: number, b: boolean) => {
       c.font = font(p, b)
@@ -67,8 +70,8 @@ function drawRow(c: CanvasRenderingContext2D, row: DocCell[], widths: number[], 
     const left = cell.align === 'left' || (!cell.align && !head)
     c.textAlign = left ? 'left' : 'center'
     c.textBaseline = 'alphabetic'
-    const tx = left ? x + 8 : x + w / 2
-    c.fillStyle = cell.kind === 'group' ? INK : TEXT
+    const tx = left ? x + (cell.kind === 'group' ? 14 : 8) : x + w / 2
+    c.fillStyle = head ? (cell.emphasis ? INK : '#ffffff') : cell.kind === 'group' ? INK : cell.kind === 'off' ? MUTED : TEXT
     c.font = font(px, bold)
     for (const ln of lines) {
       c.fillText(ln, tx, ty)
@@ -98,46 +101,53 @@ function drawPage(doc: ExportDocument, plan: PngPagePlan, index: number, total: 
   const W = PNG.width - 2 * PNG.margin
 
   if (plan.first) {
-    c.fillStyle = INK
-    roundRect(c, x0, 20, W, 62, 10)
-    c.fill()
-    let tx = x0 + 22
+    let tx = x0
     if (doc.showLogo) {
-      c.fillStyle = BRAND
-      roundRect(c, x0 + 14, 31, 40, 40, 8)
-      c.fill()
       c.fillStyle = INK
-      c.font = font(18, true)
+      roundRect(c, x0, 20, 50, 50, 9)
+      c.fill()
+      c.fillStyle = BRAND
+      c.font = font(20, true)
       c.textAlign = 'center'
-      c.fillText('JB', x0 + 34, 58)
-      tx = x0 + 70
+      c.fillText('JB', x0 + 25, 52)
+      tx = x0 + 66
     }
     c.textAlign = 'left'
-    c.fillStyle = BRAND
-    c.font = font(24, true)
-    c.fillText(doc.company.toUpperCase(), tx, 52)
-    c.fillStyle = '#ffffff'
-    c.font = font(13, true)
-    c.fillText(doc.title, tx, 70)
+    c.fillStyle = MUTED
+    c.font = font(12, true)
+    c.fillText(doc.company.toUpperCase(), tx, 34)
+    c.fillStyle = INK
+    c.font = font(28, true)
+    c.fillText(doc.title.charAt(0) + doc.title.slice(1).toLowerCase(), tx, 65)
     // status
     c.font = font(13, true)
-    const sw = c.measureText(doc.statusLabel).width + 28
-    c.fillStyle = '#ffffff'
-    roundRect(c, x0 + W - sw - 14, 38, sw, 28, 6)
+    const sw = c.measureText(doc.statusLabel).width + 32
+    c.fillStyle = doc.isApproved ? '#dcfce7' : BRAND
+    roundRect(c, x0 + W - sw, 32, sw, 28, 14)
     c.fill()
     c.fillStyle = INK
     c.textAlign = 'center'
-    c.fillText(doc.statusLabel, x0 + W - sw / 2 - 14, 57)
+    c.fillText(doc.statusLabel, x0 + W - sw / 2, 51)
+    // filete: traço curto da marca sobre linha fina
+    c.fillStyle = HAIR
+    c.fillRect(x0, 81, W, 1)
+    c.fillStyle = BRAND
+    c.fillRect(x0, 79, 84, 4)
     // informações
     const cw = W / doc.info.length
     doc.info.forEach((i, k) => {
+      const cx = x0 + k * cw + (k > 0 ? 16 : 0)
+      if (k > 0) {
+        c.fillStyle = HAIR
+        c.fillRect(x0 + k * cw, 93, 1, 32)
+      }
       c.textAlign = 'left'
       c.fillStyle = MUTED
       c.font = font(11, false)
-      c.fillText(i.label.toUpperCase(), x0 + k * cw, 100)
+      c.fillText(i.label, cx, 103)
       c.fillStyle = TEXT
       c.font = font(16, true)
-      c.fillText(i.value, x0 + k * cw, 122)
+      c.fillText(i.value, cx, 123)
     })
   } else {
     c.textAlign = 'left'
@@ -158,12 +168,11 @@ function drawPage(doc: ExportDocument, plan: PngPagePlan, index: number, total: 
   for (const b of plan.blocks as Block[]) {
     if (b.type === 'heading') {
       c.fillStyle = BRAND
-      roundRect(c, x0, y + 4, W, b.h - 10, 6)
-      c.fill()
+      c.fillRect(x0, y + 8, 5, b.h - 18)
       c.fillStyle = INK
       c.textAlign = 'left'
-      c.font = font(15, true)
-      c.fillText(b.text.toUpperCase(), x0 + 12, y + b.h / 2 + 6)
+      c.font = font(18, true)
+      c.fillText(b.text, x0 + 14, y + b.h / 2 + 5)
     } else if (b.type === 'para') {
       c.fillStyle = TEXT
       c.textAlign = 'left'

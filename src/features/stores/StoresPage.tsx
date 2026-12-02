@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Plus, Store as StoreIcon } from 'lucide-react'
+import { FolderOpen, MoreHorizontal, Pencil, Plus, Power, Store as StoreIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { z } from 'zod'
 import { useAuth } from '@/app/auth'
 import {
@@ -13,12 +13,15 @@ import {
   ErrorBox,
   Field,
   Input,
+  Menu,
   Modal,
+  ModalActions,
   PageHeader,
   Skeleton,
   TableSkeleton,
   Textarea,
   tableCls,
+  useToast,
 } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { PageHelp } from '@/features/help/PageHelp'
@@ -106,11 +109,11 @@ function StoreForm({ store, onDone, onCancel }: { store: Store | null; onDone: (
         }
       })}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nome da loja" error={errors.name?.message}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Nome da loja" required error={errors.name?.message}>
           {(id) => <Input id={id} {...form.register('name')} />}
         </Field>
-        <Field label="Código interno" error={errors.code?.message}>
+        <Field label="Código interno" required error={errors.code?.message}>
           {(id) => <Input id={id} {...form.register('code')} />}
         </Field>
         <Field label="Responsável" className="sm:col-span-2">
@@ -118,13 +121,13 @@ function StoreForm({ store, onDone, onCancel }: { store: Store | null; onDone: (
         </Field>
       </div>
 
-      <fieldset className="rounded-md border border-line p-3">
-        <legend className="px-1 text-sm font-medium">Horário de funcionamento</legend>
+      <fieldset className="rounded-control border border-line p-3">
+        <legend className="px-1 text-body font-medium">Horário de funcionamento</legend>
         <div className="space-y-2">
           {fields.map((f, i) => {
             const open = form.watch(`hours.${i}.is_open`)
             return (
-              <div key={f.id} className="grid grid-cols-[6rem_auto_1fr_1fr] items-center gap-2 text-sm">
+              <div key={f.id} className="grid grid-cols-[1fr_auto] items-center gap-2 text-body sm:grid-cols-[6rem_auto_1fr_1fr]">
                 <span>{WEEKDAY_LABELS[i]}</span>
                 <label className="flex items-center gap-1">
                   <input type="checkbox" {...form.register(`hours.${i}.is_open`)} /> Abre
@@ -133,7 +136,7 @@ function StoreForm({ store, onDone, onCancel }: { store: Store | null; onDone: (
                 <div>
                   <Input type="time" aria-label={`Fechamento ${WEEKDAY_LABELS[i]}`} disabled={!open} {...form.register(`hours.${i}.close_time`)} />
                   {errors.hours?.[i]?.close_time && (
-                    <p role="alert" className="text-xs text-danger-fg">
+                    <p role="alert" className="text-caption text-danger-fg">
                       {errors.hours[i]?.close_time?.message}
                     </p>
                   )}
@@ -146,18 +149,20 @@ function StoreForm({ store, onDone, onCancel }: { store: Store | null; onDone: (
 
       <Field label="Observações">{(id) => <Textarea id={id} {...form.register('notes')} />}</Field>
       {error && <ErrorBox message={error} />}
-      <div className="flex justify-end gap-2">
+      <ModalActions>
         <Button onClick={onCancel}>Cancelar</Button>
         <Button type="submit" variant="primary" loading={form.formState.isSubmitting}>
           Salvar loja
         </Button>
-      </div>
+      </ModalActions>
     </form>
   )
 }
 
 export function StoresPage() {
   const { isAdmin } = useAuth()
+  const navigate = useNavigate()
+  const toast = useToast()
   const [search, setSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
   const [editing, setEditing] = useState<Store | 'new' | null>(null)
@@ -194,7 +199,7 @@ export function StoresPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-body">
           <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> Mostrar inativas
         </label>
       </div>
@@ -202,46 +207,49 @@ export function StoresPage() {
       {q.loading && <TableSkeleton rows={4} cols={5} />}
       {q.error && <ErrorBox message={q.error} onRetry={() => void q.reload()} />}
       {!q.loading && !q.error && rows.length === 0 && (
-        <EmptyState title="Nenhuma loja encontrada">
+        <EmptyState title="Nenhuma loja encontrada" action={isAdmin && !search ? <Button variant="primary" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> Cadastrar loja</Button> : undefined}>
           {isAdmin ? 'Use “Nova loja” para cadastrar a primeira unidade.' : 'Peça a um administrador para liberar o seu acesso às lojas.'}
         </EmptyState>
       )}
       {rows.length > 0 && (
         <div className={tableCls.wrap}>
-          <table className={tableCls.table}>
+          <table className={`${tableCls.table} ${tableCls.cards}`}>
             <thead>
               <tr>
                 <th className={tableCls.th}>Loja</th>
                 <th className={tableCls.th}>Código</th>
                 <th className={tableCls.th}>Responsável</th>
                 <th className={tableCls.th}>Situação</th>
-                <th className={tableCls.th}>Ações</th>
+                <th className={tableCls.th}><span className="sr-only">Ações</span></th>
               </tr>
             </thead>
             <tbody>
               {rows.map((s) => (
                 <tr key={s.id}>
                   <td className={tableCls.td}>
-                    <Link to={`/lojas/${s.id}`} className="font-medium underline">
+                    <Link to={`/lojas/${s.id}`} className="font-semibold hover:underline">
                       {s.name}
                     </Link>
                   </td>
-                  <td className={tableCls.td}>{s.code}</td>
-                  <td className={tableCls.td}>{s.manager_name ?? '—'}</td>
+                  <td data-label="Código" className={tableCls.td}>{s.code}</td>
+                  <td data-label="Responsável" className={tableCls.td}>{s.manager_name ?? '—'}</td>
                   <td className={tableCls.td}>
-                    <Badge tone={s.active ? 'ok' : 'neutral'}>{s.active ? 'Ativa' : 'Inativa'}</Badge>
+                    <Badge dot tone={s.active ? 'ok' : 'neutral'}>{s.active ? 'Ativa' : 'Inativa'}</Badge>
                   </td>
-                  <td className={tableCls.td}>
-                    {isAdmin && (
-                      <div className="flex gap-2">
-                        <Button className="min-h-8 py-1" onClick={() => setEditing(s)}>
-                          Editar
-                        </Button>
-                        <Button className="min-h-8 py-1" onClick={() => setToggle(s)}>
-                          {s.active ? 'Inativar' : 'Reativar'}
-                        </Button>
-                      </div>
-                    )}
+                  <td data-actions className={`${tableCls.td} text-right`}>
+                    <Menu
+                      label={`Ações da loja ${s.name}`}
+                      trigger={<MoreHorizontal className="size-5" aria-hidden />}
+                      items={[
+                        { label: 'Abrir', icon: <FolderOpen className="size-4" aria-hidden />, onSelect: () => navigate(`/lojas/${s.id}`) },
+                        ...(isAdmin
+                          ? [
+                              { label: 'Editar', icon: <Pencil className="size-4" aria-hidden />, onSelect: () => setEditing(s) },
+                              { label: s.active ? 'Inativar' : 'Reativar', danger: s.active, icon: <Power className="size-4" aria-hidden />, onSelect: () => setToggle(s) },
+                            ]
+                          : []),
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -257,6 +265,7 @@ export function StoresPage() {
             onCancel={() => setEditing(null)}
             onDone={() => {
               setEditing(null)
+              toast.success('Loja salva')
               void q.reload()
             }}
           />
@@ -277,6 +286,7 @@ export function StoresPage() {
           if (!toggle) return
           try {
             await setStoreActive(toggle.id, !toggle.active)
+            toast.success(toggle.active ? 'Loja inativada' : 'Loja reativada')
             setActionError(null)
           } catch (e) {
             setActionError(friendlyError(e))

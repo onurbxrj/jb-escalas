@@ -7,18 +7,16 @@ export function PageHelp({ topic, title = 'Como preencher esta tela' }: { topic:
   const t = helpTopic(topic)
   if (!t) return null
   return (
-    <details className="group mb-4 rounded-card border border-brand/40 bg-brand-soft/60 shadow-card">
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-control bg-brand text-ink">
-          <Lightbulb className="size-4" />
-        </span>
+    <details className="group mb-4 rounded-control border border-line bg-white">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <Lightbulb aria-hidden className="size-4 shrink-0 text-muted-strong" />
         <span className="min-w-0 flex-1">
-          <span className="block text-body font-semibold">{title}</span>
-          <span className="block truncate text-caption text-muted-strong">{t.intro}</span>
+          <span className="text-body font-medium">{title}</span>
+          <span className="text-caption text-muted-strong max-sm:block sm:ml-2">{t.intro}</span>
         </span>
         <ChevronDown aria-hidden className="size-4 text-muted-strong transition-transform group-open:rotate-180" />
       </summary>
-      <div className="grid gap-4 border-t border-brand/30 px-4 py-4 md:grid-cols-[1fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 border-t border-line px-4 py-4 md:grid-cols-2">
         <ol className="space-y-2 text-body">
           {t.steps.map((s, i) => (
             <li key={s} className="flex gap-2">
@@ -29,7 +27,7 @@ export function PageHelp({ topic, title = 'Como preencher esta tela' }: { topic:
         </ol>
         <div className="space-y-2">
           {t.faq.slice(0, 3).map((f) => (
-            <div key={f.q} className="rounded-control bg-white/80 p-3">
+            <div key={f.q} className="rounded-control bg-surface p-3">
               <p className="text-body font-semibold">{f.q}</p>
               <p className="text-body text-muted-strong">{f.a}</p>
             </div>
