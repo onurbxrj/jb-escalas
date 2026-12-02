@@ -1,5 +1,5 @@
 import { Copy, Download, FileSpreadsheet, FileText, Image as ImageIcon, Printer, Share2 } from 'lucide-react'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Field, Input, Modal, Select, Skeleton, useToast } from '@/components/ui'
 import { buildDocument, filterDataset } from '@/domain/export/build'
 import type { ExportDataset, ExportFormat, ExportModelId, ExportOptions } from '@/domain/export/types'
@@ -65,6 +65,8 @@ export function ExportDialog({
     to: dataset.scheduleEnd,
   })
   const [preview, setPreview] = useState<Preview>({ kind: 'loading' })
+  // identidade estável: uma função nova a cada render recarregaria o PDF inteiro
+  const onPdfError = useCallback((message: string) => setPreview({ kind: 'error', message }), [])
   const [zoom, setZoom] = useState('page-width')
   const [busy, setBusy] = useState(false)
   const urls = useRef<string[]>([])
@@ -297,7 +299,7 @@ export function ExportDialog({
             {preview.kind === 'empty' && <p className="p-6 text-center text-body text-muted-strong">{preview.message}</p>}
             {preview.kind === 'error' && <Alert tone="danger" title="Não foi possível gerar a pré-visualização">{preview.message}</Alert>}
             {preview.kind === 'pdf' && (
-              <PdfPreview data={preview.bytes} zoom={zoom === 'page-width' ? 'page-width' : Number(zoom)} onError={(m) => setPreview({ kind: 'error', message: m })} />
+              <PdfPreview data={preview.bytes} zoom={zoom === 'page-width' ? 'page-width' : Number(zoom)} onError={onPdfError} />
             )}
             {preview.kind === 'png' && (
               <div className="space-y-3">

@@ -249,6 +249,9 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(preview.locator('canvas').first()).toBeVisible()
     await page.getByText('Escala individual').click()
     await expect(page.getByText(/\d+ páginas/)).toBeVisible()
+    // cada troca encerra o documento anterior: só fica o worker do PDF atual
+    await expect(preview.locator('canvas').first()).toBeVisible()
+    await expect.poll(() => page.workers().length).toBeLessThanOrEqual(1)
   })
 
   test('gestor de loja não vê dados de outras lojas, não acessa escala alheia nem exporta', async ({ page }) => {

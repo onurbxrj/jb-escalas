@@ -7,7 +7,7 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 export const supabaseConfigured = Boolean(url && key)
 
 // Somente a chave pública (anon/publishable) é usada no navegador. Nunca a service_role.
-export const supabase = createClient<Database>(url ?? 'http://localhost:54321', key ?? 'missing-key', {
+export const supabase = createClient<Database>(url ?? 'http://localhost:56321', key ?? 'missing-key', {
   auth: { persistSession: true, autoRefreshToken: true },
 })
 
