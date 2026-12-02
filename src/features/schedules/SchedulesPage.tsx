@@ -1,8 +1,8 @@
-import { CalendarDays, Download, FolderOpen, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Download, FolderOpen, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Badge, Button, ConfirmDialog, EmptyState, ErrorBox, Menu, PageHeader, Select, TableSkeleton, tableCls, useToast } from '@/components/ui'
-import { dmy } from '@/domain/calculations/dates'
+import { diffDays, dmy } from '@/domain/calculations/dates'
 import { STATUS_LABEL } from '@/domain/scheduling/labels'
 import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
@@ -71,20 +71,31 @@ export function SchedulesPage() {
         <div className={tableCls.wrap}>
           <table className={tableCls.table}>
             <thead>
-              <tr>{['Loja', 'Período', 'Versão', 'Situação', 'Pendências', 'Criada em', ''].map((h, i) => <th key={i} className={tableCls.th}>{h || <span className="sr-only">Ações</span>}</th>)}</tr>
+              <tr>{['Loja', 'Período', 'Situação', 'Pendências', 'Criada em', ''].map((h, i) => <th key={i} className={tableCls.th}>{h || <span className="sr-only">Ações</span>}</th>)}</tr>
             </thead>
             <tbody>
               {rows.map((s) => (
                 <tr key={s.id}>
-                  <td className={tableCls.td}><Link to={`/escalas/${s.id}`} className="font-semibold hover:underline">{storeName(s.store_id)}</Link></td>
-                  <td className={`${tableCls.td} num`}>{dmy(s.period_start)} a {dmy(s.period_end)}</td>
-                  <td className={`${tableCls.td} num text-muted-strong`}>v{s.version}</td>
+                  <td className={tableCls.td}>
+                    <span className="flex items-center gap-3">
+                      <span aria-hidden className={`h-9 w-1 shrink-0 rounded-full ${s.status === 'aprovada' ? 'bg-success' : ['rascunho', 'em_revisao'].includes(s.status) ? 'bg-brand' : 'bg-line-strong'}`} />
+                      <span>
+                        <Link to={`/escalas/${s.id}`} className="block font-semibold hover:underline">{storeName(s.store_id)}</Link>
+                        <span className="num text-caption text-muted-strong">versão {s.version}</span>
+                      </span>
+                    </span>
+                  </td>
+                  <td className={`${tableCls.td} num`}>
+                    <span className="block font-medium">{dmy(s.period_start)} a {dmy(s.period_end)}</span>
+                    <span className="text-caption text-muted-strong">{diffDays(s.period_start, s.period_end) + 1} dias</span>
+                  </td>
                   <td className={tableCls.td}><Badge dot tone={STATUS_TONE[s.status]}>{STATUS_LABEL[s.status]}</Badge></td>
                   <td className={tableCls.td}>
                     <span className="flex flex-wrap gap-1">
                       {!s.validated_at && ['rascunho', 'em_revisao'].includes(s.status) && <Badge tone="warn">Validação pendente</Badge>}
                       {s.hard_violation_count > 0 && <Badge tone="danger">{s.hard_violation_count} violação(ões)</Badge>}
                       {s.deficit_count > 0 && <Badge tone="warn">Déficit {s.deficit_count}</Badge>}
+                      {s.validated_at && s.hard_violation_count === 0 && s.deficit_count === 0 && <span className="flex items-center gap-1 text-caption text-success-fg"><CheckCircle2 className="size-4" aria-hidden /> Sem pendências</span>}
                     </span>
                   </td>
                   <td className={`${tableCls.td} num text-muted-strong`}>{new Date(s.created_at).toLocaleDateString('pt-BR')}</td>

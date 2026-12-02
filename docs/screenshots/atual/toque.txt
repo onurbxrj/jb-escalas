@@ -4,3 +4,9 @@
 360px: ok
 390px: ok
 768px: ok
+360px: ok
+390px: ok
+768px: ok
+360px: ok
+390px: ok
+768px: ok

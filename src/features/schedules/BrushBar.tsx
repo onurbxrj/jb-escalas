@@ -15,7 +15,7 @@ export function BrushBar({ value, shifts, onChange }: { value: BrushValue; shift
     return () => window.removeEventListener('keydown', onKey)
   }, [value, onChange])
   return (
-    <div className="no-print flex flex-wrap items-center gap-2 rounded-card border border-line bg-white p-3 text-body">
+    <div className="flex min-w-0 flex-wrap items-center gap-2 text-body">
       <span className="font-semibold">Pincel</span>
       <div className="max-w-full overflow-x-auto">
         <Segmented

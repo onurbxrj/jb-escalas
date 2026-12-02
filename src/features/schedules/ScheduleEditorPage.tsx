@@ -1,4 +1,4 @@
-import { Check, Download, MoreHorizontal, Save, ShieldCheck, Undo2, UserPlus } from 'lucide-react'
+import { CalendarDays, Check, Download, MoreHorizontal, Save, ShieldCheck, Undo2, UserPlus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '@/app/auth'
@@ -222,6 +222,7 @@ export function ScheduleEditorPage() {
   return (
     <div className="space-y-4">
       <PageHeader
+        icon={CalendarDays}
         title={storeName || 'Escala'}
         subtitle={`${dmy(s.period_start)} a ${dmy(s.period_end)} · versão ${s.version}`}
         actions={

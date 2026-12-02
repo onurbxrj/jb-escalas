@@ -11,19 +11,20 @@ const BRAND_SOFT: RGB = [254, 249, 195]
 const TEXT: RGB = [15, 23, 42]
 const MUTED: RGB = [71, 85, 105]
 const LINE: RGB = [203, 213, 225]
+const HAIR: RGB = [226, 232, 240]
 const FILL: Partial<Record<CellKind, RGB>> = {
-  work: [220, 252, 231],
-  off: [226, 232, 240],
+  work: [255, 255, 255],
+  off: [241, 245, 249],
   vacation: [219, 234, 254],
   leave: [237, 233, 254],
   unavailable: [255, 237, 213],
   conflict: [254, 226, 226],
-  group: BRAND_SOFT,
-  total: [241, 245, 249],
+  group: [255, 255, 255],
+  total: [255, 255, 255],
 }
 
-const HEADER_H = 15
-const INFO_H = 13
+const HEADER_H = 17
+const INFO_H = 15
 const COMPACT_TOP = MARGIN_MM + 11
 const FOOTER_H = 16
 
@@ -63,9 +64,12 @@ const toRaw = (c: DocCell, bold = false) => ({
   __cell: c,
 })
 
+/** Horário em destaque; folga em segundo plano. */
+const isBold = (c: DocCell) => c.kind !== 'off' && !!(c.bold || c.kind === 'group' || c.kind === 'work')
+
 function chip(pdf: jsPDF, label: string, x: number, y: number, w: number, fill: RGB, text: RGB) {
   pdf.setFillColor(...fill)
-  pdf.roundedRect(x, y, w, 6.2, 1.2, 1.2, 'F')
+  pdf.roundedRect(x, y, w, 6.2, 3.1, 3.1, 'F')
   pdf.setTextColor(...text)
   pdf.setFont('helvetica', 'bold')
   pdf.setFontSize(7.5)
@@ -76,39 +80,45 @@ function drawFirstHeader(pdf: jsPDF, d: ExportDocument): number {
   const W = pdf.internal.pageSize.getWidth()
   const x = MARGIN_MM
   const w = W - 2 * MARGIN_MM
-  pdf.setFillColor(...INK)
-  pdf.roundedRect(x, MARGIN_MM, w, HEADER_H, 2, 2, 'F')
-  let tx = x + 5
+  let tx = x
   if (d.showLogo) {
-    pdf.setFillColor(...BRAND)
-    pdf.roundedRect(x + 3, MARGIN_MM + 3, 9, 9, 1.6, 1.6, 'F')
-    pdf.setTextColor(...INK)
+    pdf.setFillColor(...INK)
+    pdf.roundedRect(x, MARGIN_MM, 12.5, 12.5, 2.2, 2.2, 'F')
+    pdf.setTextColor(...BRAND)
     pdf.setFont('helvetica', 'bold')
-    pdf.setFontSize(9)
-    pdf.text('JB', x + 7.5, MARGIN_MM + 9, { align: 'center' })
-    tx = x + 16
+    pdf.setFontSize(13)
+    pdf.text('JB', x + 6.25, MARGIN_MM + 8, { align: 'center' })
+    tx = x + 17
   }
-  pdf.setTextColor(...BRAND)
+  pdf.setTextColor(...MUTED)
   pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(14)
-  pdf.text(d.company.toUpperCase(), tx, MARGIN_MM + 7)
-  pdf.setTextColor(255, 255, 255)
-  pdf.setFontSize(8)
-  pdf.text(d.title, tx, MARGIN_MM + 11.8)
-  chip(pdf, d.statusLabel, x + w - 36, MARGIN_MM + 4.4, 32, [255, 255, 255], INK)
+  pdf.setFontSize(7.5)
+  pdf.text(d.company.toUpperCase(), tx, MARGIN_MM + 3.4, { charSpace: 0.35 })
+  pdf.setTextColor(...INK)
+  pdf.setFontSize(18)
+  pdf.text(d.title.charAt(0) + d.title.slice(1).toLowerCase(), tx, MARGIN_MM + 11.2)
+  chip(pdf, d.statusLabel, x + w - 34, MARGIN_MM + 3.2, 34, d.isApproved ? [220, 252, 231] : BRAND, INK)
+
+  // filete: traço curto da marca sobre linha fina
+  pdf.setDrawColor(...HAIR)
+  pdf.setLineWidth(0.25)
+  pdf.line(x, MARGIN_MM + HEADER_H - 1, x + w, MARGIN_MM + HEADER_H - 1)
+  pdf.setFillColor(...BRAND)
+  pdf.rect(x, MARGIN_MM + HEADER_H - 1.5, 22, 1, 'F')
 
   // linha de informações
   const colW = w / d.info.length
   d.info.forEach((i, k) => {
-    const cx = x + k * colW
+    const cx = x + k * colW + (k > 0 ? 4 : 0)
+    if (k > 0) pdf.line(x + k * colW, MARGIN_MM + HEADER_H + 2.6, x + k * colW, MARGIN_MM + HEADER_H + 10.6)
     pdf.setTextColor(...MUTED)
     pdf.setFont('helvetica', 'normal')
     pdf.setFontSize(7)
-    pdf.text(i.label.toUpperCase(), cx, MARGIN_MM + HEADER_H + 5)
+    pdf.text(i.label, cx, MARGIN_MM + HEADER_H + 5)
     pdf.setTextColor(...TEXT)
     pdf.setFont('helvetica', 'bold')
-    pdf.setFontSize(9.5)
-    pdf.text(pdf.splitTextToSize(i.value, colW - 3)[0] as string, cx, MARGIN_MM + HEADER_H + 9.6)
+    pdf.setFontSize(10)
+    pdf.text(pdf.splitTextToSize(i.value, colW - 7)[0] as string, cx, MARGIN_MM + HEADER_H + 10)
   })
   return MARGIN_MM + HEADER_H + INFO_H
 }
@@ -193,7 +203,7 @@ function tableOptions(pdf: jsPDF, d: ExportDocument, t: DocTable, startY: number
     startY,
     head,
     body,
-    theme: 'grid' as const,
+    theme: 'plain' as const,
     tableWidth: usable,
     margin: { left: MARGIN_MM, right: MARGIN_MM, top: COMPACT_TOP, bottom: MARGIN_MM + FOOTER_H },
     showHead: 'everyPage' as const,
@@ -202,27 +212,38 @@ function tableOptions(pdf: jsPDF, d: ExportDocument, t: DocTable, startY: number
     styles: {
       font: 'helvetica',
       fontSize: font,
-      cellPadding: tall ? 2 : 1.2,
+      cellPadding: tall ? 2 : d.model === 'mensal' ? 1.2 : 1.7,
       minCellHeight: tall ? 17 : 0,
-      lineColor: LINE,
-      lineWidth: 0.15,
+      lineColor: HAIR,
+      lineWidth: d.model === 'mensal' ? 0.15 : { bottom: 0.2 },
       textColor: TEXT,
       valign: 'middle' as const,
       overflow: 'linebreak' as const,
     },
-    headStyles: { fillColor: [241, 245, 249] as RGB, textColor: TEXT, fontStyle: 'bold' as const, halign: 'center' as const },
+    headStyles: { fillColor: INK, textColor: [255, 255, 255] as RGB, fontStyle: 'bold' as const, halign: 'center' as const, ...(tall && { minCellHeight: 9 }) },
     didParseCell: (h: CellHookData) => {
       const c = rawOf(h.cell)
       if (!c) return
-      if (c.kind && FILL[c.kind]) h.cell.styles.fillColor = FILL[c.kind] as RGB
-      if (c.emphasis === 'sunday') h.cell.styles.fillColor = BRAND_SOFT
-      if (c.emphasis === 'holiday') h.cell.styles.fillColor = BRAND
-      if (c.kind === 'group') h.cell.styles.textColor = INK
+      // branco não é pintado: cobriria a linha fina da linha de cima
+      if (c.kind && FILL[c.kind] && !['work', 'group', 'total'].includes(c.kind)) h.cell.styles.fillColor = FILL[c.kind] as RGB
+      if (c.emphasis) {
+        h.cell.styles.fillColor = c.emphasis === 'holiday' ? BRAND_SOFT : BRAND
+        h.cell.styles.textColor = INK
+      }
+      if (c.kind === 'work') h.cell.styles.fontStyle = 'bold'
+      if (c.kind === 'off') {
+        h.cell.styles.fontStyle = 'normal'
+        h.cell.styles.textColor = MUTED
+      }
+      if (c.kind === 'group') {
+        h.cell.styles.textColor = INK
+        h.cell.styles.cellPadding = { top: 1.7, bottom: 1.7, right: 1.2, left: 3 }
+      }
       // células com texto + detalhe são desenhadas manualmente: quebra o texto em até 3 linhas
       // (nomes longos nunca são cortados) e reserva a altura de todas as linhas
       if (c.sub) {
         const width = c.colSpan && c.colSpan > 1 ? usable : Number(h.cell.styles.cellWidth)
-        const lines = wrapLines(h.doc, c.text, (Number.isFinite(width) ? width : usable) - 2.8, h.cell.styles.fontSize, !!(c.bold || c.kind === 'group'))
+        const lines = wrapLines(h.doc, c.text, (Number.isFinite(width) ? width : usable) - 2.8, h.cell.styles.fontSize, isBold(c))
         h.cell.text = Array(lines.length + 1).fill('')
       }
     },
@@ -232,19 +253,23 @@ function tableOptions(pdf: jsPDF, d: ExportDocument, t: DocTable, startY: number
       const first = (h.cell.raw as { content?: string } | undefined)?.content ?? ''
       const rowIdx = h.section === 'body' ? ((h.cell.raw as { __ri?: number } | undefined)?.__ri ?? -1) : -1
       layout.push({ table: key, row: rowIdx, group: c?.kind === 'group', page: h.doc.getCurrentPageInfo().pageNumber, x, y, w, h: ht, text: first, fontSize: h.cell.styles.fontSize, section: h.section === 'head' ? 'head' : 'body' })
+      if (c?.kind === 'group') {
+        h.doc.setFillColor(...BRAND)
+        h.doc.rect(x, y + ht * 0.22, 1, ht * 0.56, 'F')
+      }
       if (!c?.sub) return
       const f1 = h.cell.styles.fontSize
       const f2 = Math.max(5.5, f1 - 1.8)
       const mm = (pt: number) => pt * 0.3528
-      const bold = !!(c.bold || c.kind === 'group')
+      const bold = isBold(c)
       const lines = wrapLines(h.doc, c.text, w - 2.8, f1, bold)
       const block = lines.length * mm(f1) * 1.15 + mm(f2) * 1.15
       const top = y + (ht - block) / 2
-      const cx = c.align === 'left' || !c.align ? x + 1.4 : x + w / 2
+      const cx = c.align === 'left' || !c.align ? x + (c.kind === 'group' ? 3 : 1.4) : x + w / 2
       const al = c.align === 'left' || !c.align ? 'left' : 'center'
       h.doc.setFont('helvetica', bold ? 'bold' : 'normal')
       h.doc.setFontSize(f1)
-      h.doc.setTextColor(...(c.kind === 'group' ? INK : TEXT))
+      h.doc.setTextColor(...(c.kind === 'group' ? INK : c.kind === 'off' ? MUTED : TEXT))
       lines.forEach((ln, i) => h.doc.text(ln, cx, top + mm(f1) * (0.9 + 1.15 * i), { align: al }))
       h.doc.setFont('helvetica', 'normal')
       h.doc.setFontSize(f2)
@@ -348,11 +373,11 @@ function renderOnce(d: ExportDocument, breaks: Set<string>): PdfResult {
     if (s.heading) {
       ensure(18)
       pdf.setFillColor(...BRAND)
-      pdf.roundedRect(MARGIN_MM, y, usable, 6.6, 1.2, 1.2, 'F')
+      pdf.rect(MARGIN_MM, y + 0.6, 1.2, 5, 'F')
       pdf.setTextColor(...INK)
       pdf.setFont('helvetica', 'bold')
-      pdf.setFontSize(9)
-      pdf.text(s.heading.toUpperCase(), MARGIN_MM + 3, y + 4.5)
+      pdf.setFontSize(11)
+      pdf.text(s.heading, MARGIN_MM + 3.4, y + 4.6)
       y += 9
     }
     for (const p of s.paragraphs ?? []) {

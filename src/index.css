@@ -39,7 +39,15 @@
   --color-leave-soft: #ede9fe; /* afastamento */
   --color-leave-fg: #6d28d9;
 
+  /* Turnos: faixa lateral da célula (por ordem de entrada); nunca é o único sinal */
+  --color-shift-1: #eab308;
+  --color-shift-2: #171717;
+  --color-shift-3: #0d9488;
+  --color-shift-4: #94a3b8;
+
   /* Tipografia */
+  --text-display: 2.75rem; /* chamada da tela de login */
+  --text-display--line-height: 1.08;
   --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --text-title: 1.5rem; /* título de página */
   --text-title--line-height: 2rem;

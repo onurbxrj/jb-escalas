@@ -19,21 +19,22 @@ Simplicidade, interface autoexplicativa, poucos cliques, hierarquia clara, infor
 | `*-soft` | tons claros | fundos de alerta, selo e célula |
 | `*-fg` | `#15803D` `#B91C1C` `#9A3412` `#1D4ED8` | **texto** acessível sobre `*-soft` e branco |
 | `leave-soft` / `leave-fg` | `#EDE9FE` / `#6D28D9` | afastamento |
+| `shift-1` … `shift-4` | `#EAB308` `#171717` `#0D9488` `#94A3B8` | faixa lateral da célula, por ordem de entrada do turno (nunca o único sinal: o horário está escrito) |
 
 Por que existem as variantes `*-fg`: as cores de base do enunciado (ex.: `#16A34A`, `#D97706`) não atingem 4,5:1 como **texto** pequeno. A base fica para preenchimento/ícone; o texto usa `*-fg`. O axe confirmou 0 violações de contraste.
 
 ### Situações da escala
 | Situação | Cor | Texto (sempre presente) |
 |---|---|---|
-| Trabalho | `success-soft` | horário `07:00–16:24` |
-| Folga | `surface-2` | `Folga` |
+| Trabalho | cartão branco + faixa `shift-N` | horário `07:00–16:24` |
+| Folga | sem fundo, texto `muted-strong` | `Folga` |
 | Férias | `info-soft` | `Férias` |
 | Afastamento | `leave-soft` | `Afast.` / `Afastamento` |
 | Indisponível / déficit | `warn-soft` | `Indisp.` / `Déficit N` |
 | Conflito | `danger-soft` + borda + ícone ⚠ | texto da célula + mensagem no `aria-label` |
 
 ## Tipografia
-Inter (pacote `@fontsource-variable/inter`, local, sem CDN). Escala: `text-title` 24/32 (título de página), `text-heading` 18/28 (componente), `text-body` 14/20 (texto e tabelas), `text-caption` 12/16 (legendas). Números: classe `.num` (`tabular-nums`).
+Inter (pacote `@fontsource-variable/inter`, local, sem CDN). Escala: `text-display` 44 (só a chamada do login), `text-title` 24/32 (título de página), `text-heading` 18/28 (componente), `text-body` 14/20 (texto e tabelas), `text-caption` 12/16 (legendas). Números: classe `.num` (`tabular-nums`).
 
 ## Espaçamento
 Escala de 4 px do Tailwind, usando apenas: `1`=4, `2`=8, `3`=12, `4`=16, `6`=24, `8`=32, `12`=48 px (ex.: `gap-2`, `p-4`, `mb-6`).
@@ -64,6 +65,9 @@ Escala de 4 px do Tailwind, usando apenas: `1`=4, `2`=8, `3`=12, `4`=16, `6`=24,
 ## Layout
 Menu lateral escuro, recolhível (preferência salva), com ícones Lucide e indicador de página ativa; cabeçalho fino com a seção atual e o **menu do usuário**; no celular, o menu abre como painel. Cada página usa `PageHeader` (título, descrição, ações).
 
+### Login
+Formulário à esquerda; à direita, painel `ink` com a chamada e o desenho da escala 5x2 (cinco dias cheios, dois de folga, girando), decorativo (`aria-hidden`). No celular, só o formulário.
+
 ## Acessibilidade (WCAG 2.2 AA)
 - Foco visível (`outline` azul 2 px) em todo elemento interativo.
 - Nome acessível **começa pelo texto visível** (critério 2.5.3): botões de dia, células da grade, matriz de cobertura, menu do usuário.
@@ -72,4 +76,4 @@ Menu lateral escuro, recolhível (preferência salva), com ícones Lucide e indi
 - Alvos de toque ≥ 40 px no celular.
 
 ## Documentos exportados
-Cabeçalho preto com título amarelo, linha de informações, faixa amarela por seção/semana, grupos por setor em `brand-soft`, rodapé com legenda, data de emissão, versão, status, aprovador e "Página x de y". Escala não aprovada recebe selo e marca d'água com o status. Legível em preto e branco (texto + fundo suave).
+Fundo branco: marca JB, empresa em versalete, título grande e selo de situação; filete fino com traço amarelo; linha de informações com divisórias. Tabelas com cabeçalho preto (domingo em amarelo), só linhas horizontais, horário em negrito e folga em segundo plano; cor de fundo só para férias, afastamento, indisponível e conflito. Seções e setores com barra amarela à esquerda. PDF e PNG seguem o mesmo desenho. Rodapé com legenda, data de emissão, versão, status, aprovador e "Página x de y". Escala não aprovada recebe selo e marca d'água com o status. Legível em preto e branco (texto + fundo suave).

@@ -56,6 +56,9 @@ Montar manualmente, mover por painel ou arrastar, pincel de turnos, incluir e re
 Cadastro antes de gerar, motor, validação, grade, diagnóstico e relatório gerencial (migration 9). Verificado: typecheck, lint, `npm test` (193), `test:audit` (7, incluindo 57/57 casos plantados com pico), `test:db` (32), `test:e2e` (15), `test:visual` (13) e `build`.
 > Aplicar a migration 9 na nuvem **antes** de publicar esta versão: sem ela, Nova escala não carrega.
 
+## Revisão visual: escalas, documentos e login (2026-12-02)
+Login com painel da marca, grade com faixa de cor por turno e resumo, lista de escalas, PDF e PNG redesenhados, ícone da aba. Verificado: typecheck, lint, `npm test` (193), `test:e2e` (15), `test:visual` (13, axe sem violações) e `build`; PDF semanal, mensal, individual, detalhado e gerencial conferidos na prévia.
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).
