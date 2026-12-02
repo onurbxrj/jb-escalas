@@ -44,10 +44,11 @@ export function swapEntries(entries: Entry[], employeeId: string, date: DateStr,
 const keyOf = (e: Entry) => `${e.employeeId}|${e.date}`
 const sig = (e: Entry) => JSON.stringify([e.kind, e.shiftId ?? null, e.start ?? null, e.end ?? null, e.breakMinutes ?? null, e.note ?? null])
 
-/** Células ("funcionário|data") que diferem da versão original: alterações manuais ainda não salvas. */
+/** Células ("funcionário|data") que diferem da versão original, inclusive as retiradas: alterações ainda não salvas. */
 export function changedKeys(original: Entry[], current: Entry[]): Set<string> {
   const saved = new Map(original.map((e) => [keyOf(e), sig(e)]))
-  return new Set(current.filter((e) => saved.get(keyOf(e)) !== sig(e)).map(keyOf))
+  const now = new Set(current.map(keyOf))
+  return new Set([...current.filter((e) => saved.get(keyOf(e)) !== sig(e)).map(keyOf), ...[...saved.keys()].filter((k) => !now.has(k))])
 }
 
 /** Consequências de uma edição: horas da semana, folgas, cobertura do dia e conflitos novos/resolvidos. */

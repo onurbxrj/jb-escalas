@@ -44,6 +44,9 @@ export function CellDrawer({
   preview,
   onApply,
   onSwap,
+  moveDays,
+  onMove,
+  onRemove,
   onClose,
 }: {
   open: boolean
@@ -56,6 +59,11 @@ export function CellDrawer({
   preview: (candidate: Entry) => Impact
   onApply: (e: Entry, o: ApplyOptions) => void
   onSwap: (otherId: string) => void
+  /** dias da semana para onde o lançamento pode ser movido */
+  moveDays: { date: DateStr; label: string }[]
+  onMove: (date: DateStr) => void
+  /** quando informado, a pessoa pode ser retirada da escala */
+  onRemove?: () => void
   onClose: () => void
 }) {
   const initialKind: Situation = entry.kind === 'trabalho' ? 'trabalho' : entry.kind === 'indisponivel' ? 'indisponivel' : 'folga'
@@ -68,6 +76,7 @@ export function CellDrawer({
   const [note, setNote] = useState(entry.note ?? '')
   const [register, setRegister] = useState(true)
   const [other, setOther] = useState('')
+  const [toDay, setToDay] = useState('')
 
   function pickShift(id: string) {
     setShiftId(id)
@@ -196,6 +205,21 @@ export function CellDrawer({
         )}
       </section>
 
+      {moveDays.length > 0 && (
+        <section className="space-y-2 border-t border-line pt-3">
+          <Field label="Mover para outro dia" hint="Os dois dias da semana trocam de lugar.">
+            {(id) => (
+              <div className="flex gap-2">
+                <Select id={id} value={toDay} onChange={(e) => setToDay(e.target.value)}>
+                  <option value="">Selecione…</option>
+                  {moveDays.map((d) => <option key={d.date} value={d.date}>{d.label}</option>)}
+                </Select>
+                <Button disabled={!toDay} onClick={() => onMove(toDay)}>Mover</Button>
+              </div>
+            )}
+          </Field>
+        </section>
+      )}
       <section className="space-y-2 border-t border-line pt-3">
         <Field label="Trocar este dia com outro funcionário" hint="A situação do dia (folga ou turno) é trocada entre os dois.">
           {(id) => (
@@ -209,6 +233,11 @@ export function CellDrawer({
           )}
         </Field>
       </section>
+      {onRemove && (
+        <section className="border-t border-line pt-3">
+          <Button variant="danger" onClick={onRemove}>Retirar da escala</Button>
+        </section>
+      )}
     </Drawer>
   )
 }

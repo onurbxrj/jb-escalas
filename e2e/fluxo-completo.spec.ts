@@ -328,6 +328,71 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(page.getByRole('button', { name: /^Ações da escala/ })).toHaveCount(before - 1)
   })
 
+  test('monta escala manual: pincel, mover, arrastar, desfazer, salvar, retirar e incluir funcionário', async ({ page }) => {
+    await login(page, 'admin@demo.local')
+    await page.goto('/escalas/nova')
+    await page.getByLabel('Loja', { exact: true }).selectOption({ label: STORE })
+    await page.getByLabel('Data inicial').fill('2027-03-01')
+    await page.getByLabel('Data final').fill('2027-03-07')
+    await expect(page.getByText('Configuração carregada')).toBeVisible()
+    await page.getByRole('button', { name: 'Montar manualmente' }).click()
+    await expect(page.getByText('Montada manualmente')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Gerar novamente' })).toHaveCount(0)
+
+    const cell = (day: string) => page.getByRole('button', { name: new RegExp(`^Ana E2E ${rand}, \\S+ ${day}/03:`) })
+    const brush = page.getByRole('group', { name: 'Pincel' })
+    await brush.getByRole('button', { name: 'Abertura' }).click()
+    for (const d of ['01', '02', '03', '04', '05']) await cell(d).click()
+    await page.keyboard.press('Escape')
+    const row = page.getByRole('row', { name: new RegExp(`Ana E2E ${rand}`) })
+    await expect(row.getByRole('cell', { name: '42h00' })).toBeVisible()
+
+    // sair sem salvar pede confirmação
+    await page.getByRole('button', { name: 'Voltar', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Descartar a escala atual?' })).toBeVisible()
+    await page.getByRole('dialog', { name: 'Descartar a escala atual?' }).getByRole('button', { name: 'Cancelar' }).click()
+
+    // mover pelo painel e desfazer
+    await cell('01').click()
+    await page.getByLabel('Mover para outro dia').selectOption('2027-03-06')
+    await page.getByRole('button', { name: 'Mover', exact: true }).click()
+    await expect(cell('06')).toHaveAttribute('aria-label', /07:00/)
+    await expect(cell('01')).toHaveAttribute('aria-label', /Folga/)
+    await page.getByRole('button', { name: 'Desfazer' }).click()
+    await expect(cell('01')).toHaveAttribute('aria-label', /07:00/)
+
+    // arrastar: troca com o colega no mesmo dia
+    const other = page.getByRole('button', { name: new RegExp(`^Func E2E ${rand} 1, \\S+ 01/03:`) })
+    await cell('01').dragTo(other)
+    await expect(other).toHaveAttribute('aria-label', /07:00/)
+    await expect(cell('01')).toHaveAttribute('aria-label', /Folga/)
+
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await page.getByRole('button', { name: /Salvar como rascunho/ }).click()
+    await expect(page).toHaveURL(/\/escalas\/[0-9a-f-]{36}$/)
+    await page.reload()
+    await expect(page.getByText('Geração: Montada manualmente')).toBeVisible()
+    await expect(cell('02')).toHaveAttribute('aria-label', /07:00/)
+
+    // retirar e incluir de volta
+    await cell('02').click()
+    await page.getByRole('button', { name: 'Retirar da escala' }).click()
+    await page.getByRole('dialog', { name: 'Retirar da escala' }).getByRole('button', { name: 'Retirar', exact: true }).click()
+    await expect(cell('02')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Salvar rascunho' }).click()
+    await expect(page.getByText('Rascunho salvo e validado')).toBeVisible()
+    await page.reload()
+    await expect(other).toBeVisible()
+    await expect(cell('02')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Incluir funcionário' }).click()
+    await page.getByLabel('Funcionário', { exact: true }).selectOption({ label: `Ana E2E ${rand}` })
+    await page.getByRole('button', { name: 'Incluir', exact: true }).click()
+    await expect(cell('02')).toHaveAttribute('aria-label', /Folga/)
+    await page.getByRole('button', { name: 'Salvar rascunho' }).click()
+    await page.reload()
+    await expect(cell('02')).toBeVisible()
+  })
+
   test('administrador cria gestor pelo app; o último administrador não se rebaixa', async ({ page }) => {
     await login(page, 'admin@demo.local')
     await page.goto('/configuracoes')

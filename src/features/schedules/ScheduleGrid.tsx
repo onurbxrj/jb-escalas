@@ -1,8 +1,10 @@
 import { AlertTriangle, ChevronDown, ChevronRight, Flag } from 'lucide-react'
-import { memo, useMemo } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { WEEKDAY_LABELS, WEEKDAY_SHORT, weekdayMon0, dm } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
 import { formatDuration, formatHHMM } from '@/domain/calculations/time'
+import { isMovable } from '@/domain/scheduling/manual'
+import type { CellRef } from '@/domain/scheduling/manual'
 import type { Entry, Violation } from '@/domain/scheduling/types'
 
 export interface GridEmployee {
@@ -69,15 +71,30 @@ interface CellProps {
   selected: boolean
   dirty: boolean
   onSelect?: (employeeId: string, date: DateStr) => void
+  /** arrastar: quem começou e onde soltou */
+  onDragFrom?: (cell: CellRef | null) => void
+  onDropAt?: (cell: CellRef) => void
 }
 
-const Cell = memo(function Cell({ employee, date, entry, conflicts, density, shiftName, selected, dirty, onSelect }: CellProps) {
+const Cell = memo(function Cell({ employee, date, entry, conflicts, density, shiftName, selected, dirty, onSelect, onDragFrom, onDropAt }: CellProps) {
+  const [over, setOver] = useState(false)
   const t = cellText(entry, density, shiftName)
   const hasConflict = conflicts.length > 0
   const tip = describe(employee.name, date, entry, conflicts, density, shiftName)
   const cls = `relative flex w-full flex-col items-center justify-center rounded-control px-1.5 text-center leading-tight ${
     density === 'detailed' ? 'min-h-[52px] py-1.5 text-caption' : 'min-h-[34px] py-1 text-caption'
-  } ${hasConflict ? 'bg-danger-soft text-danger-fg ring-2 ring-inset ring-danger' : entry ? KIND_STYLE[entry.kind] : 'text-muted'} ${selected ? 'outline outline-2 outline-offset-1 outline-info' : ''}`
+  } ${hasConflict ? 'bg-danger-soft text-danger-fg ring-2 ring-inset ring-danger' : entry ? KIND_STYLE[entry.kind] : 'text-muted'} ${selected || over ? 'outline outline-2 outline-offset-1 outline-info' : ''}`
+  const cell = { employeeId: employee.id, date }
+  const drag = onDragFrom && onDropAt
+    ? {
+        draggable: isMovable(entry),
+        onDragStart: (e: React.DragEvent) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `${employee.id}|${date}`); onDragFrom(cell) },
+        onDragEnd: () => onDragFrom(null),
+        onDragOver: (e: React.DragEvent) => { e.preventDefault(); setOver(true) },
+        onDragLeave: () => setOver(false),
+        onDrop: (e: React.DragEvent) => { e.preventDefault(); setOver(false); onDropAt(cell) },
+      }
+    : {}
   const inner = (
     <>
       <span className={`flex items-center gap-1 whitespace-nowrap ${entry?.kind !== 'trabalho' && entry ? 'font-semibold' : 'font-medium'}`}>
@@ -89,7 +106,7 @@ const Cell = memo(function Cell({ employee, date, entry, conflicts, density, shi
     </>
   )
   return onSelect ? (
-    <button type="button" className={`${cls} hover:brightness-95`} onClick={() => onSelect(employee.id, date)} aria-label={tip} title={tip}>
+    <button type="button" {...drag} className={`${cls} hover:brightness-95`} onClick={() => onSelect(employee.id, date)} aria-label={tip} title={tip}>
       {inner}
     </button>
   ) : (
@@ -115,6 +132,8 @@ export interface GridProps {
   onToggleDept: (dept: string) => void
   shiftNames: Map<string, string>
   onCell?: (employeeId: string, date: DateStr) => void
+  /** arrastar uma célula sobre outra */
+  onMove?: (from: CellRef, to: CellRef) => void
   selected?: { employeeId: string; date: DateStr } | null
   dirtyKeys?: Set<string>
   /** abre os detalhes de cobertura do dia */
@@ -122,6 +141,10 @@ export interface GridProps {
 }
 
 export function ScheduleGrid(p: GridProps) {
+  const dragging = useRef<CellRef | null>(null)
+  const { onMove } = p
+  const onDragFrom = useMemo(() => (onMove ? (c: CellRef | null) => { dragging.current = c } : undefined), [onMove])
+  const onDropAt = useMemo(() => (onMove ? (c: CellRef) => { const from = dragging.current; dragging.current = null; if (from) onMove(from, c) } : undefined), [onMove])
   const entryMap = useMemo(() => new Map(p.entries.map((e) => [`${e.employeeId}|${e.date}`, e])), [p.entries])
   const conflictMap = useMemo(() => {
     const m = new Map<string, Violation[]>()
@@ -247,6 +270,8 @@ export function ScheduleGrid(p: GridProps) {
                                 selected={p.selected?.employeeId === emp.id && p.selected.date === d}
                                 dirty={p.dirtyKeys?.has(`${emp.id}|${d}`) ?? false}
                                 onSelect={p.onCell}
+                                onDragFrom={onDragFrom}
+                                onDropAt={onDropAt}
                               />
                             </td>
                           )

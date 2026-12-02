@@ -35,6 +35,9 @@ Cobertura → equilíbrio de folgas → equilíbrio de domingos (por setor: sem 
 ## Status do motor
 `viavel`, `deficit_operacional`, `inviavel_comprovado` (só com prova agregada), `nao_encontrada_no_limite`, `config_invalida`.
 
+## Escala manual e movimentação
+Escala pode começar em branco (folga em todos os dias, ausências cadastradas mantidas) e segue a mesma validação e aprovação das geradas. Mover, trocar e pincel nunca alteram férias, afastamento ou indisponibilidade. Operações manuais podem criar conflito: ele aparece e bloqueia a aprovação. Em rascunho ou revisão, funcionários ativos da loja podem ser incluídos (se a regra deles fizer parte da escala) ou retirados (a última pessoa não sai).
+
 ## Aprovação
 Bloqueada com violação obrigatória, regra não validada pelo RH ou escala sem validação. Déficit operacional exige admin + justificativa. Escala aprovada é imutável; edição cria nova versão (rascunho); a anterior vira `substituida` na aprovação da nova. Sem duas aprovadas conflitantes (mesmo funcionário e data).
 

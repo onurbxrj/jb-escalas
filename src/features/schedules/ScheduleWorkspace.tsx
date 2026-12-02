@@ -1,12 +1,15 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useCallback, useMemo, useState } from 'react'
-import { Button, IconButton, Segmented, Select } from '@/components/ui'
-import { WEEKDAY_SHORT, eachDay, weekdayMon0, dm } from '@/domain/calculations/dates'
+import { Button, IconButton, Segmented, Select, useToast } from '@/components/ui'
+import { WEEKDAY_LABELS, WEEKDAY_SHORT, addDays, eachDay, startOfWeek, weekdayMon0, dm } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
 import { computeImpact, coverageSummary } from '@/domain/scheduling/insights'
+import { isMovable, paintCell, swapCells } from '@/domain/scheduling/manual'
+import type { CellRef } from '@/domain/scheduling/manual'
 import type { Entry, ScheduleContext } from '@/domain/scheduling/types'
 import type { ValidationResult } from '@/domain/validation/validateSchedule'
+import { BrushBar } from './BrushBar'
 import { CellDrawer } from './CellDrawer'
 import type { ApplyOptions } from './CellDrawer'
 import { CoveragePanel } from './CoveragePanel'
@@ -36,6 +39,12 @@ export interface WorkspaceProps {
   edit?: {
     onApply: (e: Entry, o: ApplyOptions) => void
     onSwap: (employeeId: string, date: DateStr, otherId: string) => void
+    /** nova lista de lançamentos (mover ou pincel) */
+    onChange: (next: Entry[]) => void
+    /** retirar a pessoa da escala (só em rascunho salvo) */
+    onRemove?: (employeeId: string) => void
+    /** turnos oferecidos no pincel (padrão: os da escala) */
+    brushShifts?: ScheduleContext['shifts']
   }
   dirtyKeys?: Set<string>
 }
@@ -52,6 +61,8 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<{ employeeId: string; date: DateStr } | null>(null)
   const [dayDetail, setDayDetail] = useState<DateStr | null>(null)
+  const [brush, setBrush] = useState('select')
+  const toast = useToast()
   const [filtersOpen, setFiltersOpen] = useState(false)
 
   const days = view === 'mes' ? allDays : allDays.slice(week * 7, week * 7 + 7)
@@ -73,6 +84,24 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
 
   const toggleDept = useCallback((d: string) => setCollapsed((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n }), [])
   const preview = useCallback((candidate: Entry) => computeImpact(p.ctx, p.entries, { rangeStart: p.rangeStart, rangeEnd: p.rangeEnd }, candidate), [p.ctx, p.entries, p.rangeStart, p.rangeEnd])
+
+  const move = (from: CellRef, to: CellRef) => {
+    if (!p.edit || (from.employeeId === to.employeeId && from.date === to.date)) return
+    const next = swapCells(p.entries, from, to)
+    if (next === p.entries) return toast.warn('Nada foi movido', 'Férias, afastamento e indisponibilidade não podem ser movidos.')
+    p.edit.onChange(next)
+  }
+  const brushShifts = p.edit?.brushShifts ?? p.ctx.shifts
+  const onCell = (employeeId: string, date: DateStr) => {
+    if (brush === 'select') return setSelected({ employeeId, date })
+    const shift = brushShifts.find((s) => s.id === brush)
+    if (brush !== 'folga' && !shift) return setBrush('select')
+    const old = p.entries.find((e) => e.employeeId === employeeId && e.date === date)
+    if (!isMovable(old)) return toast.warn('Nada foi alterado', 'Férias, afastamento e indisponibilidade só mudam pelo painel da célula.')
+    const next = paintCell(p.entries, { employeeId, date }, shift ? { kind: 'trabalho', shift } : { kind: 'folga' })
+    if (next !== p.entries) p.edit?.onChange(next)
+  }
+  const chooseBrush = useCallback((v: string) => { setBrush(v); setSelected(null) }, [])
 
   const month = MONTHS[Number(p.periodStart.slice(5, 7)) - 1]?.replace(/^./, (c) => c.toUpperCase())
   const periodLabel = view === 'semana' ? `${WEEKDAY_SHORT[weekdayMon0(first)]} ${dm(first)} a ${WEEKDAY_SHORT[weekdayMon0(last)]} ${dm(last)}` : `${month} de ${p.periodStart.slice(0, 4)}`
@@ -119,6 +148,8 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
         {p.actions && <div className="ml-auto flex flex-wrap items-center gap-2">{p.actions}</div>}
       </div>
 
+      {p.edit && <BrushBar value={brush} shifts={brushShifts} onChange={chooseBrush} />}
+
       <ScheduleGrid
         employees={filtered}
         entries={p.entries}
@@ -133,7 +164,8 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
         collapsed={collapsed}
         onToggleDept={toggleDept}
         shiftNames={shiftNames}
-        onCell={p.edit ? (employeeId, date) => setSelected({ employeeId, date }) : undefined}
+        onCell={p.edit ? onCell : undefined}
+        onMove={p.edit ? move : undefined}
         selected={selected}
         dirtyKeys={p.dirtyKeys}
         onDayClick={(d) => setDayDetail(d)}
@@ -143,7 +175,7 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
         {(p.rangeStart !== p.periodStart || p.rangeEnd !== p.periodEnd) && (
           <p className="text-caption text-muted-strong">Dias esmaecidos estão fora do período escolhido: a escala é gerada em semanas completas para validar a transição entre semanas e meses.</p>
         )}
-        {p.edit && <p className="text-caption text-muted-strong">Clique em uma célula para editar. Um ponto escuro indica alteração ainda não salva.</p>}
+        {p.edit && <p className="text-caption text-muted-strong">Clique em uma célula para editar, arraste para mover ou use o pincel. Um ponto escuro indica alteração ainda não salva.</p>}
       </div>
 
       <CoveragePanel summary={shownSummary} deptName={p.deptName} shiftName={(id) => shiftNames.get(id) ?? id} selectedDay={dayDetail} onSelectDay={setDayDetail} />
@@ -160,6 +192,15 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
           preview={preview}
           onApply={(e, o) => { p.edit?.onApply(e, o); setSelected(null) }}
           onSwap={(other) => { p.edit?.onSwap(selected.employeeId, selected.date, other); setSelected(null) }}
+          moveDays={
+            isMovable(selectedEntry)
+              ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(selected.date), i))
+                  .filter((d) => d !== selected.date && isMovable(p.entries.find((e) => e.employeeId === selected.employeeId && e.date === d)))
+                  .map((d) => ({ date: d, label: `${WEEKDAY_LABELS[weekdayMon0(d)]}, ${dm(d)}` }))
+              : []
+          }
+          onMove={(d) => { move(selected, { employeeId: selected.employeeId, date: d }); setSelected(null) }}
+          onRemove={p.edit.onRemove ? () => { p.edit?.onRemove?.(selected.employeeId); setSelected(null) } : undefined}
           onClose={() => setSelected(null)}
         />
       )}

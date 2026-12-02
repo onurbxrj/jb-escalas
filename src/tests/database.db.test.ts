@@ -339,6 +339,16 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
       expect((must(await w.admin.from('schedule_entries').select('id').eq('schedule_id', id), 'final') as unknown[])).toHaveLength(1)
     })
 
+    it('incluir pessoa de outra loja na escala é recusado, e nada muda', async () => {
+      const id = await draft(w.admin)
+      const before = must(await w.admin.from('schedule_entries').select('id').eq('schedule_id', id), 'antes') as unknown[]
+      const other = await newStore(w.admin)
+      const stranger = await newEmployee(w.admin, other.store.id, other.shift.id, 'De outra loja')
+      const r = await w.admin.rpc('replace_schedule_entries', { p_schedule: id, p_entries: [{ employee_id: stranger, employee_name: 'X', date: PERIOD.period_start, kind: 'folga' }] })
+      expect(r.error?.message).toMatch(/loja da escala/)
+      expect(must(await w.admin.from('schedule_entries').select('id').eq('schedule_id', id), 'depois') as unknown[]).toHaveLength(before.length)
+    })
+
     it('cobertura: substituição atômica e bloqueada para loja sem acesso', async () => {
       const bad = await w.admin.rpc('replace_coverage', { p_store: w.storeId, p_rows: [{ weekday: 0, department_id: w.deptId, job_role_id: null, shift_id: w.shiftId, min_count: 2 }, { weekday: 9, department_id: w.deptId, job_role_id: null, shift_id: w.shiftId, min_count: 1 }] })
       expect(bad.error).not.toBeNull() // weekday 9 viola o check; nada deve ter sido gravado
