@@ -38,18 +38,18 @@ O seed cria 4 unidades, 12 funcionários fictícios, turnos, coberturas e cenár
 | `npm run lint` | oxlint |
 | `npm test` | testes unitários do domínio (não precisam de banco) |
 | `npm run test:audit` | auditoria pesada do motor (~1,5 min) |
-| `npm run test:db` | testes de integração, RLS e aprovação (precisam do Supabase local) |
-| `npm run test:e2e` | Playwright funcional (precisa do Supabase local; sobe o app sozinho) |
+| `npm run test:db` | testes de integração, RLS e aprovação (precisam do Supabase local e de `npx supabase functions serve`, no PowerShell) |
+| `npm run test:e2e` | Playwright funcional (precisa do Supabase local e de `npx supabase functions serve`; sobe o app sozinho) |
 | `npm run test:visual` | capturas de tela, acessibilidade (axe), 7 larguras de tela e exemplos de exportação (~2 min) |
 | `npm run build` | build de produção em `dist/` |
 
 ## Configurar o Supabase na nuvem (depende de você)
 1. Crie o projeto no Supabase e copie a **URL** e a chave **anon/publishable**.
 2. `npx supabase link --project-ref <ref>` e `npx supabase db push` (aplica `supabase/migrations/`). **Não** rode `seed.sql` em produção.
-3. Em *Authentication → Users*, crie os usuários. Eles entram como gestores sem lojas.
+3. `npx supabase functions deploy create-user` (criação de usuários pelo app). Em *Authentication → Users*, crie **só o primeiro** usuário.
 4. Promova o primeiro administrador no SQL Editor:
    `update public.profiles set role = 'admin' where id = '<uuid do usuário>';`
-5. Em Configurações → Usuários, vincule os gestores às lojas.
+5. Em Configurações → Usuários, o administrador cria os demais e vincula os gestores às lojas.
 6. Em *Authentication → URL Configuration*, informe a URL do site (para o link de recuperação de senha).
 7. Configure `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` no ambiente de build. **Nunca** use a `service_role` no front-end.
 8. Peça ao RH para revisar/validar a regra trabalhista (ou crie as regras da empresa) antes do uso oficial.

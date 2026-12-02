@@ -363,6 +363,68 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
     })
   })
 
+  describe('usuários: criação pelo app e proteção do último administrador', () => {
+    const uid = async (c: SupabaseClient) => (await c.auth.getUser()).data.user?.id ?? ''
+    const create = async (c: SupabaseClient, body: Record<string, unknown>) => {
+      const { data, error } = await c.functions.invoke('create-user', { body })
+      const res = (error as { context?: Response } | null)?.context
+      return { status: res?.status ?? 200, data: data as { id?: string } | null, message: res ? ((await res.json()) as { error?: string }).error ?? '' : '' }
+    }
+    const person = () => ({ email: `u${rand()}@demo.local`.toLowerCase(), password: 'senha-forte-123', full_name: 'Pessoa Teste', role: 'manager', store_ids: [w.storeId] })
+
+    it('o último administrador ativo não pode ser rebaixado nem desativado', async () => {
+      const id = await uid(w.admin)
+      for (const patch of [{ role: 'manager' }, { active: false }]) {
+        const r = await w.admin.from('profiles').update(patch).eq('id', id).select()
+        expect(r.error?.message).toMatch(/último administrador/)
+      }
+      const me = must(await w.admin.from('profiles').select('role, active').eq('id', id).single(), 'perfil')
+      expect(me).toEqual({ role: 'admin', active: true })
+    })
+
+    it('com outro administrador ativo, um deles pode voltar a gestor', async () => {
+      const id = await uid(w.manager)
+      must(await w.admin.from('profiles').update({ role: 'admin' }).eq('id', id).select(), 'promover')
+      const back = await w.admin.from('profiles').update({ role: 'manager' }).eq('id', id).select('role')
+      expect(back.error).toBeNull()
+      expect(back.data).toEqual([{ role: 'manager' }])
+    })
+
+    it('administrador cria gestor com loja liberada, e a pessoa consegue entrar', async () => {
+      const p = person()
+      const r = await create(w.admin, p)
+      expect(r.message).toBe('')
+      expect(r.data?.id).toBeTruthy()
+      const prof = must(await w.admin.from('profiles').select('full_name, role, active').eq('id', r.data?.id ?? '').single(), 'perfil')
+      expect(prof).toEqual({ full_name: 'Pessoa Teste', role: 'manager', active: true })
+      const c = await loginAs(p.email, p.password)
+      const stores = must(await c.from('stores').select('id'), 'lojas') as { id: string }[]
+      expect(stores.map((s) => s.id)).toEqual([w.storeId])
+    })
+
+    it('gestor e visitante não criam usuários', async () => {
+      expect((await create(w.manager, person())).status).toBe(403)
+      expect((await create(anonClient(), person())).status).toBe(401)
+    })
+
+    it('recusa dados inválidos e e-mail repetido, com mensagem em português', async () => {
+      expect((await create(w.admin, { ...person(), password: '123' })).message).toMatch(/senha/i)
+      expect((await create(w.admin, { ...person(), email: 'x' })).message).toMatch(/e-mail/i)
+      expect((await create(w.admin, { ...person(), role: 'dono' })).status).toBe(400)
+      const p = person()
+      await create(w.admin, p)
+      const again = await create(w.admin, p)
+      expect(again.status).toBe(409)
+      expect(again.message).toMatch(/já existe/i)
+    })
+
+    it('loja inexistente não deixa usuário pela metade', async () => {
+      const p = { ...person(), store_ids: ['00000000-0000-0000-0000-00000000dead'] }
+      expect((await create(w.admin, p)).status).toBe(400)
+      await expect(loginAs(p.email, p.password)).rejects.toThrow()
+    })
+  })
+
   describe('feriados e nomes de responsáveis (redesign)', () => {
     it('feriado global é lido por qualquer usuário autenticado; só administrador cria ou remove', async () => {
       const name = 'Feriado teste ' + rand()

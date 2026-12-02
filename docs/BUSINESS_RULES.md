@@ -38,6 +38,9 @@ Cobertura → equilíbrio de folgas → equilíbrio de domingos (por setor: sem 
 ## Aprovação
 Bloqueada com violação obrigatória, regra não validada pelo RH ou escala sem validação. Déficit operacional exige admin + justificativa. Escala aprovada é imutável; edição cria nova versão (rascunho); a anterior vira `substituida` na aprovação da nova. Sem duas aprovadas conflitantes (mesmo funcionário e data).
 
+## Usuários
+Só administrador ativo cria usuários e muda perfis. O sistema nunca fica sem administrador ativo: o último não pode ser rebaixado nem desativado.
+
 ## Histórico
 Transferências e alterações contratuais não alteram escalas aprovadas.
 

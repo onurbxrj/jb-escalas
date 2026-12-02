@@ -20,5 +20,6 @@
   - [x] Exportação: 5 modelos; PDF, Excel, PNG, impressão, WhatsApp; pré-visualização
   - [x] Feriados (tabela + aba em Configurações)
   - [x] Acessibilidade (axe, 15 telas) e responsividade (7 larguras)
+- [x] **F8** Criação de usuários pelo app (Edge Function `create-user`) e proteção do último administrador (migration 8)
 - [ ] **Pendente (humano)** Validação das regras pelo RH; projeto Supabase na nuvem; primeiro admin; deploy
-- [ ] **Melhorias futuras** logotipo enviado pela empresa (hoje: marca "JB" desenhada); inspeção visual da impressão em papel; e2e de ausências/transferência/feriados; tela de convite de usuários; divisão do bundle principal (~830 kB)
+- [ ] **Melhorias futuras** logotipo enviado pela empresa (hoje: marca "JB" desenhada); inspeção visual da impressão em papel; e2e de ausências/transferência/feriados; divisão do bundle principal (~830 kB)

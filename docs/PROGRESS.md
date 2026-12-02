@@ -45,6 +45,10 @@ A prévia do PDF recarregava a cada render e deixava workers abertos (102 vivos 
 ## Avisos do gerador e rodízio de domingos (2026-12-02)
 Turno descartado, horário da loja, dia sem cobertura/equipe, selo sem cobertura e domingos divididos por setor (caso VK como teste de regressão). Verificado: typecheck, lint, `npm test` (156), `test:audit` (5), `test:e2e` (12), `test:visual` (13) e `build`.
 
+## Usuários pelo app (2026-12-02)
+Botão "Novo usuário" (Edge Function `create-user`), confirmação ao mudar perfil e proteção do último administrador (migration 8). Verificado: typecheck, lint, `npm test` (156), `test:db` (28), `test:e2e` (13), `test:visual` (13) e `build`.
+> `test:db` e `test:e2e` precisam de `npx supabase functions serve` rodando (PowerShell; no Git Bash o CLI 3.4.0 falha ao montar o container).
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).

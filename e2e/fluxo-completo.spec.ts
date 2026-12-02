@@ -328,6 +328,28 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(page.getByRole('button', { name: /^Ações da escala/ })).toHaveCount(before - 1)
   })
 
+  test('administrador cria gestor pelo app; o último administrador não se rebaixa', async ({ page }) => {
+    await login(page, 'admin@demo.local')
+    await page.goto('/configuracoes')
+    await page.getByRole('tab', { name: 'Usuários' }).click()
+    await page.getByRole('button', { name: 'Novo usuário' }).click()
+    const form = page.getByRole('dialog', { name: 'Novo usuário' })
+    await form.getByRole('button', { name: 'Criar usuário' }).click()
+    await expect(form.getByText('Informe o nome.')).toBeVisible()
+    await form.getByLabel('Nome', { exact: true }).fill(`Gestor ${rand}`)
+    await form.getByLabel('E-mail').fill(`gestor-${rand.toLowerCase()}@demo.local`)
+    await form.getByLabel('Senha inicial').fill('senha-forte-123')
+    await form.getByLabel(STORE).check()
+    await form.getByRole('button', { name: 'Criar usuário' }).click()
+    await expect(page.getByLabel(`Perfil de Gestor ${rand}`)).toHaveValue('manager')
+
+    // trocar o próprio perfil pede confirmação e o banco recusa, por ser o último administrador
+    await page.getByLabel('Perfil de Administrador Demo').selectOption('manager')
+    await page.getByRole('dialog', { name: 'Alterar acesso' }).getByRole('button', { name: 'Alterar acesso' }).click()
+    await expect(page.getByText(/último administrador ativo/)).toBeVisible()
+    await expect(page.getByLabel('Perfil de Administrador Demo')).toHaveValue('admin')
+  })
+
   test('simulador calcula o exemplo do enunciado', async ({ page }) => {
     await login(page, 'admin@demo.local')
     await page.getByRole('link', { name: 'Simulador 5x2' }).click()

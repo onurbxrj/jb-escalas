@@ -130,7 +130,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Regras: confira os limites (horas, dias, descanso, domingos) com o RH e marque como validada.',
       'Setores e funções: mantenha a lista usada no cadastro de funcionários e na cobertura.',
       'Feriados: cadastre os nacionais (todas as lojas) ou os de uma loja específica.',
-      'Usuários: defina quem é administrador e quais lojas cada gestor acessa.',
+      'Usuários: crie pelo botão "Novo usuário" e defina quem é administrador e quais lojas cada gestor acessa.',
     ],
     faq: [
       { q: 'Por que a regra vem "não validada"?', a: 'Os valores iniciais são demonstrativos. Enquanto o RH não validar, as escalas podem ser geradas e salvas, mas não aprovadas oficialmente.' },
