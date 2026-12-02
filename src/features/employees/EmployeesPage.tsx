@@ -1,14 +1,15 @@
-import { MoreHorizontal, Plus } from 'lucide-react'
+import { MoreHorizontal, Plus, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Badge, Button, ConfirmDialog, EmptyState, ErrorBox, Input, Menu, Modal, PageHeader, Pagination, Select, TableSkeleton, tableCls, useToast } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { formatDuration } from '@/domain/calculations/time'
+import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
-import { friendlyError, supabase } from '@/lib/supabase'
+import { friendlyError } from '@/lib/supabase'
 import { todayInSaoPaulo } from '@/lib/today'
-import { listEmployees, listUnavailability } from '@/services/db'
+import { listEmployees, listUnavailability, setEmployeeStatus } from '@/services/db'
 import type { EmployeeRow, UnavailabilityRow } from '@/services/db'
 import { AbsencesDialog, KIND_LABEL, ScheduleDialog, TransferDialog } from './EmployeeDialogs'
 import { EmployeeForm } from './EmployeeForm'
@@ -75,10 +76,12 @@ export function EmployeesPage() {
   return (
     <div>
       <PageHeader
+        icon={Users}
         title="Funcionários"
         subtitle="Cadastro, jornada, ausências e transferências."
         actions={<Button variant="primary" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> Novo funcionário</Button>}
       />
+      <PageHelp topic="funcionarios" />
 
       <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
         <Input aria-label="Pesquisar por nome" placeholder="Pesquisar por nome" className="lg:col-span-2" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -196,8 +199,7 @@ export function EmployeesPage() {
         onConfirm={async () => {
           if (!toggle) return
           try {
-            const { error } = await supabase.from('employees').update({ status: toggle.status === 'inativo' ? 'ativo' : 'inativo' }).eq('id', toggle.id)
-            if (error) throw error
+            await setEmployeeStatus(toggle.id, toggle.status === 'inativo' ? 'ativo' : 'inativo')
             toast.success(toggle.status === 'inativo' ? 'Funcionário reativado' : 'Funcionário inativado')
           } catch (e) {
             toast.error('Não foi possível alterar', friendlyError(e))

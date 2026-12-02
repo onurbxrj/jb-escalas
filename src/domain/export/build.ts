@@ -1,8 +1,8 @@
-import { WEEKDAY_SHORT, addDays, eachDay, startOfWeek, weekdayMon0 } from '../calculations/dates'
+import { WEEKDAY_SHORT, addDays, eachDay, startOfWeek, weekdayMon0, dm, dmy } from '../calculations/dates'
 import type { DateStr } from '../calculations/dates'
 import { formatDuration, formatHHMM } from '../calculations/time'
 import type { Entry } from '../scheduling/types'
-import { STATUS_LABEL } from './types'
+import { statusUpper } from '../scheduling/labels'
 import type {
   CellKind,
   DocCell,
@@ -14,8 +14,6 @@ import type {
 } from './types'
 
 /* ---------- utilidades ---------- */
-export const dmy = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
-export const dm = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 const WD_LONG = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo']
 export const PAPER_MM = { a4: { w: 210, h: 297 }, a3: { w: 297, h: 420 } } as const
 export const MARGIN_MM = 10
@@ -410,7 +408,7 @@ export function buildDocument(ds: ExportDataset, o: ExportOptions): ExportDocume
     ],
     sections,
     legend: o.model === 'gerencial' ? [] : legend,
-    statusLabel: STATUS_LABEL[ds.status] ?? ds.status.toUpperCase(),
+    statusLabel: statusUpper(ds.status),
     isApproved: approved,
     versionLabel: `Versão ${ds.version}`,
     issuedLabel: dmy(ds.issuedAt),

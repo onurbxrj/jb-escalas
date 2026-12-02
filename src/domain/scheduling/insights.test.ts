@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { eachDay } from '../calculations/dates'
 import { everyDay, makeContext, makeEmployee, off, work, SHIFT_CLOSE } from './fixtures'
-import { computeImpact, coverageSummary, describeDeficit } from './insights'
+import { changedKeys, computeImpact, coverageSummary, describeDeficit, swapEntries } from './insights'
 import type { Entry } from './types'
 
 const WEEK = eachDay('2026-03-02', '2026-03-08')
@@ -101,5 +101,25 @@ describe('mensagem objetiva de déficit', () => {
     expect(describeDeficit({ missing: 2, shift: 'Abertura', department: 'Caixa', date: '2026-03-08' })).toBe(
       'Faltam 2 funcionários no turno Abertura do setor Caixa no domingo (08/03).',
     )
+  })
+})
+
+describe('edição manual: troca e alterações pendentes', () => {
+  const base = [work('a', '2026-03-02'), off('b', '2026-03-02')]
+
+  it('troca o dia de dois funcionários', () => {
+    const swapped = swapEntries(base, 'a', '2026-03-02', 'b')
+    expect(swapped.find((e) => e.employeeId === 'a')?.kind).toBe('folga')
+    expect(swapped.find((e) => e.employeeId === 'b')?.kind).toBe('trabalho')
+  })
+
+  it('sem o lançamento do outro funcionário, nada muda', () => {
+    expect(swapEntries(base, 'a', '2026-03-02', 'c')).toBe(base)
+  })
+
+  it('aponta só as células alteradas (inclusive observação)', () => {
+    const edited = [work('a', '2026-03-02'), { ...off('b', '2026-03-02'), note: 'troca' }]
+    expect([...changedKeys(base, edited)]).toEqual(['b|2026-03-02'])
+    expect(changedKeys(base, base).size).toBe(0)
   })
 })

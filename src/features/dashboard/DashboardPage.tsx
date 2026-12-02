@@ -1,18 +1,19 @@
-import { CalendarCheck, CalendarPlus, Calculator, ChevronRight, UserPlus } from 'lucide-react'
+import { CalendarCheck, CalendarPlus, Calculator, ChevronRight, LayoutDashboard, UserPlus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Badge, CardsSkeleton, EmptyState, ErrorBox, Menu, PageHeader, Select, TableSkeleton, tableCls } from '@/components/ui'
-import type { Tone } from '@/components/ui'
-import { dmy } from '@/domain/export/build'
+import { dmy } from '@/domain/calculations/dates'
 import type { Deficit } from '@/domain/scheduling/types'
+import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { supabase } from '@/lib/supabase'
 import { todayInSaoPaulo } from '@/lib/today'
 import { unwrap } from '@/services/db'
-import { STATUS_LABEL } from '@/services/schedules'
+import { STATUS_LABEL } from '@/domain/scheduling/labels'
+import { STATUS_TONE } from '@/features/schedules/ScheduleParts'
+import { profileNames } from '@/services/schedules'
 
-const TONE: Record<string, Tone> = { rascunho: 'warn', em_revisao: 'info', aprovada: 'ok', substituida: 'neutral', cancelada: 'neutral' }
 
 function Kpi({ label, value, hint, tone }: { label: string; value: number; hint?: string; tone?: 'warn' | 'ok' }) {
   return (
@@ -45,27 +46,23 @@ export function DashboardPage() {
 
   // todos os indicadores vêm do banco (RLS limita ao que o usuário pode ver)
   const q = useAsync(async () => {
-    const [stores, employees, schedules] = await Promise.all([
-      supabase.from('stores').select('id, name, active').then(unwrap),
+    const [employees, schedules] = await Promise.all([
       supabase.from('employees').select('id, store_id, status').then(unwrap),
       supabase
         .from('schedules')
         .select('id, store_id, status, version, period_start, period_end, created_at, created_by, approved_by, validation')
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .then(unwrap),
     ])
-    const ids = [...new Set(schedules.flatMap((s) => [s.created_by, s.approved_by]).filter((x): x is string => !!x))]
-    const people = new Map<string, string>()
-    if (ids.length) {
-      const { data } = await supabase.rpc('profile_names', { p_ids: ids })
-      for (const p of data ?? []) people.set(p.id, p.full_name)
-    }
-    return { stores, employees, schedules, people }
+    const people = await profileNames(schedules.flatMap((s) => [s.created_by, s.approved_by]))
+    return { employees, schedules, people }
   }, [])
 
+  const { stores, loading: lookupsLoading } = lookups
   const view = useMemo(() => {
-    if (!q.data) return null
-    const { stores, employees, schedules, people } = q.data
+    if (!q.data || lookupsLoading) return null
+    const { employees, schedules, people } = q.data
     const inStore = <T extends { store_id: string }>(x: T) => !storeF || x.store_id === storeF
     const sch = schedules.filter(inStore)
     const live = sch.filter((s) => ['rascunho', 'em_revisao', 'aprovada'].includes(s.status))
@@ -83,13 +80,14 @@ export function DashboardPage() {
       people,
       noStores: stores.length === 0,
     }
-  }, [q.data, storeF, today])
+  }, [q.data, lookupsLoading, stores, storeF, today])
 
   const storeName = (id: string) => lookups.stores.find((s) => s.id === id)?.name ?? '—'
 
   return (
     <div className="space-y-6">
       <PageHeader
+        icon={LayoutDashboard}
         title="Visão geral"
         subtitle="Situação das escalas e atalhos para o que você faz todo dia."
         actions={
@@ -102,6 +100,7 @@ export function DashboardPage() {
         }
       />
 
+      <PageHelp topic="comecar" title="Primeiros passos" />
       {q.error && <ErrorBox message={q.error} onRetry={() => void q.reload()} />}
       {(q.loading || lookups.loading) && <><CardsSkeleton count={5} /><TableSkeleton rows={4} cols={5} /></>}
 
@@ -149,7 +148,7 @@ export function DashboardPage() {
                           <tr key={s.id}>
                             <td className={tableCls.td}><Link to={`/escalas/${s.id}`} className="font-medium underline">{storeName(s.store_id)}</Link></td>
                             <td className={`${tableCls.td} num`}>{dmy(s.period_start)} a {dmy(s.period_end)} <span className="text-muted-strong">(v{s.version})</span></td>
-                            <td className={tableCls.td}><Badge tone={TONE[s.status] ?? 'neutral'}>{STATUS_LABEL[s.status]}</Badge></td>
+                            <td className={tableCls.td}><Badge dot tone={STATUS_TONE[s.status] ?? 'neutral'}>{STATUS_LABEL[s.status]}</Badge></td>
                             <td className={tableCls.td}>{(s.status === 'aprovada' && s.approved_by ? view.people.get(s.approved_by) : s.created_by ? view.people.get(s.created_by) : null) ?? '—'}</td>
                             <td className={`${tableCls.td} text-right`}>
                               <Menu label={`Ações da escala de ${storeName(s.store_id)}`} trigger={<span aria-hidden>⋯</span>} items={[

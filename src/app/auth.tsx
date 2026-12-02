@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 
-export interface Profile {
+interface Profile {
   id: string
   full_name: string
   role: 'admin' | 'manager'
@@ -16,7 +16,6 @@ interface AuthState {
   profile: Profile | null
   isAdmin: boolean
   signOut: () => Promise<void>
-  refreshProfile: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -68,9 +67,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await supabase.auth.signOut()
       },
-      refreshProfile: () => loadProfile(session),
     }),
-    [loading, session, profile, loadProfile],
+    [loading, session, profile],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

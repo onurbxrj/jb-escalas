@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Plus } from 'lucide-react'
+import { Plus, Store as StoreIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { Link } from 'react-router'
@@ -21,6 +21,7 @@ import {
   tableCls,
 } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
+import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { friendlyError } from '@/lib/supabase'
 import { listStoreHours, listStores, saveStore, setStoreActive } from '@/services/db'
@@ -173,6 +174,7 @@ export function StoresPage() {
   return (
     <div>
       <PageHeader
+        icon={StoreIcon}
         title="Lojas"
         subtitle="Unidades do grupo, com horário de funcionamento por dia da semana."
         actions={
@@ -183,6 +185,7 @@ export function StoresPage() {
           )
         }
       />
+      <PageHelp topic="lojas" />
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Input
           aria-label="Pesquisar lojas"

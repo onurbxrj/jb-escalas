@@ -1,0 +1,152 @@
+/**
+ * Conteúdo de ajuda (fonte única): alimenta o "Como preencher" de cada tela e a página /ajuda.
+ * Linguagem simples, voltada a gestores de loja.
+ */
+export interface HelpTopic {
+  id: string
+  title: string
+  /** frase curta: para que serve a tela */
+  intro: string
+  /** passo a passo de preenchimento */
+  steps: string[]
+  faq: { q: string; a: string }[]
+}
+
+export const HELP_TOPICS: HelpTopic[] = [
+  {
+    id: 'comecar',
+    title: 'Primeiros passos',
+    intro: 'A ordem recomendada para gerar a primeira escala sem erros.',
+    steps: [
+      'Cadastre a loja e marque os dias e horários em que ela abre.',
+      'Crie os turnos da loja (ex.: Abertura 07:00–16:24, Fechamento 12:36–22:00).',
+      'Cadastre os funcionários, com setor, função e jornada semanal.',
+      'Defina a cobertura mínima: quantas pessoas cada turno precisa em cada dia.',
+      'Use o simulador para conferir se a equipe é suficiente.',
+      'Em Escalas › Nova escala, gere, confira, ajuste e salve.',
+    ],
+    faq: [
+      { q: 'Preciso preencher tudo antes de gerar?', a: 'Loja, ao menos um turno ativo, funcionários ativos e uma regra trabalhista vigente são obrigatórios. Sem cobertura mínima a escala é gerada, mas sem metas por turno.' },
+      { q: 'O que significa 5x2?', a: 'Cada funcionário trabalha 5 dias e folga 2 por semana. O gerador distribui as folgas respeitando folgas fixas, domingos e a cobertura da loja.' },
+    ],
+  },
+  {
+    id: 'lojas',
+    title: 'Lojas',
+    intro: 'Unidades do grupo e os dias/horários em que funcionam.',
+    steps: [
+      'Informe o nome e um código curto (ex.: BANGU).',
+      'Marque os dias em que a loja abre e o horário de abertura e fechamento.',
+      'Dias fechados não recebem cobertura nem escalas de trabalho.',
+    ],
+    faq: [
+      { q: 'Posso apagar uma loja?', a: 'Não: para preservar o histórico, a loja é inativada. Ela some dos filtros de nova escala, mas as escalas antigas continuam consultáveis.' },
+    ],
+  },
+  {
+    id: 'funcionarios',
+    title: 'Funcionários',
+    intro: 'Quem pode ser escalado em cada loja.',
+    steps: [
+      'Escolha a loja, o setor e a função do funcionário.',
+      'Informe a jornada semanal contratual (ex.: 44 horas).',
+      'Opcional: turno padrão, turnos permitidos, folgas fixas e folgas preferidas.',
+      'Férias, afastamentos e indisponibilidades são lançados pelo menu de ações do funcionário.',
+    ],
+    faq: [
+      { q: 'Folga fixa x folga preferida?', a: 'Folga fixa é obrigatória: o gerador nunca escala nesse dia. Folga preferida é um desejo: atendida quando a cobertura permite.' },
+      { q: 'Se eu não marcar turnos permitidos?', a: 'O funcionário pode ser escalado em qualquer turno ativo da loja.' },
+      { q: 'Transferi um funcionário. A escala antiga muda?', a: 'Não. Escalas aprovadas guardam nome, setor e função da época; a transferência vale a partir da data informada.' },
+    ],
+  },
+  {
+    id: 'turnos',
+    title: 'Turnos',
+    intro: 'Os horários de trabalho de cada loja, reutilizados nas escalas.',
+    steps: [
+      'Escolha a loja e dê um nome claro ao turno (ex.: Abertura, Intermediário, Fechamento).',
+      'Informe entrada e saída no mesmo dia (o turno não pode atravessar a meia-noite).',
+      'Informe o intervalo em minutos (ex.: 60). A jornada líquida é calculada sozinha.',
+    ],
+    faq: [
+      { q: 'O que é jornada líquida?', a: 'É o tempo efetivamente trabalhado: saída − entrada − intervalo. Ex.: 07:00 às 16:24 com 60 min de intervalo = 8h24.' },
+      { q: 'Inativar ou excluir?', a: 'Inativar tira o turno das próximas escalas, mas ele continua na lista e pode ser reativado. Excluir remove o turno da lista, da cobertura mínima e dos cadastros de funcionários; escalas já geradas continuam mostrando o turno.' },
+      { q: 'Posso recriar um turno excluído?', a: 'Sim. Crie um turno novo com o mesmo nome; o excluído não volta.' },
+    ],
+  },
+  {
+    id: 'cobertura',
+    title: 'Cobertura mínima',
+    intro: 'Quantas pessoas cada turno precisa, por dia da semana e setor.',
+    steps: [
+      'Abra a loja em Lojas › Cobertura.',
+      'Adicione um posto: setor, função (opcional) e turno.',
+      'Preencha o mínimo de pessoas em cada dia. Use "copiar dia" para repetir valores.',
+      'Salve. O gerador tenta atender a todos os mínimos.',
+    ],
+    faq: [
+      { q: 'E se não houver gente suficiente?', a: 'A escala é gerada mesmo assim e mostra o déficit (postos sem cobertura). Para aprovar com déficit, o administrador informa uma justificativa.' },
+      { q: 'Uma pessoa cobre dois postos?', a: 'Não. Cada funcionário tem uma única entrada por dia.' },
+    ],
+  },
+  {
+    id: 'escalas',
+    title: 'Escalas',
+    intro: 'Gerar, conferir, ajustar, aprovar e exportar.',
+    steps: [
+      'Nova escala: escolha a loja e o período (ou um atalho como "Próxima semana").',
+      'Confira os alertas e clique em GERAR ESCALA.',
+      'Clique em uma célula para trocar turno, folga ou ausência; o impacto aparece na hora.',
+      'Salve como rascunho. Depois valide e, se for administrador, aprove.',
+      'Use Exportar para PDF, Excel, imagem ou texto para WhatsApp.',
+    ],
+    faq: [
+      { q: 'Por que não consigo aprovar?', a: 'A aprovação exige: nenhuma violação obrigatória, regras trabalhistas validadas pelo RH, escala validada após a última edição e, se houver déficit, uma justificativa.' },
+      { q: 'Como altero uma escala aprovada?', a: 'Use "Criar nova versão". Um rascunho é aberto a partir dela; a versão aprovada continua valendo até a nova ser aprovada.' },
+      { q: 'Posso excluir uma escala?', a: 'Rascunhos, escalas em revisão e canceladas podem ser excluídos pelo menu de ações. Aprovadas e substituídas fazem parte do histórico e não podem ser excluídas.' },
+      { q: 'O que é "pendência"?', a: 'Algo que impede a aprovação: validação pendente, violações de regra ou déficit de cobertura.' },
+    ],
+  },
+  {
+    id: 'simulador',
+    title: 'Simulador 5x2',
+    intro: 'Responde rápido: "minha equipe dá conta da loja?".',
+    steps: [
+      'Escolha uma loja para carregar a equipe e a cobertura cadastradas, ou preencha à mão.',
+      'Informe quantas pessoas a loja precisa em cada dia (0 = loja fechada).',
+      'Leia o resultado: se faltar gente, o simulador diz quantas contratações cobrem a falta.',
+    ],
+    faq: [
+      { q: 'Como a conta é feita?', a: 'No 5x2 cada funcionário trabalha 5 dias por semana. Ex.: 8 pessoas × 5 dias = 40 dias de trabalho disponíveis. Se a loja precisa de 6 pessoas por dia nos 7 dias, são 42 dias de trabalho necessários: faltam 2, ou seja, 1 contratação.' },
+      { q: 'O que é "dia de trabalho"?', a: 'Uma pessoa trabalhando um dia. Também chamado de pessoa-dia.' },
+      { q: 'Se o simulador diz que sobra, a escala sempre fecha?', a: 'Não necessariamente. É uma estimativa da semana inteira: folgas fixas, férias, turnos e funções podem gerar falta em dias específicos. O gerador de escalas dá a resposta definitiva.' },
+    ],
+  },
+  {
+    id: 'configuracoes',
+    title: 'Configurações',
+    intro: 'Regras trabalhistas, setores, funções, feriados e usuários.',
+    steps: [
+      'Regras: confira os limites (horas, dias, descanso, domingos) com o RH e marque como validada.',
+      'Setores e funções: mantenha a lista usada no cadastro de funcionários e na cobertura.',
+      'Feriados: cadastre os nacionais (todas as lojas) ou os de uma loja específica.',
+      'Usuários: defina quem é administrador e quais lojas cada gestor acessa.',
+    ],
+    faq: [
+      { q: 'Por que a regra vem "não validada"?', a: 'Os valores iniciais são demonstrativos. Enquanto o RH não validar, as escalas podem ser geradas e salvas, mas não aprovadas oficialmente.' },
+    ],
+  },
+]
+
+export const helpTopic = (id: string) => HELP_TOPICS.find((t) => t.id === id)
+
+/** Termos que aparecem nas telas. */
+export const GLOSSARY: { term: string; meaning: string }[] = [
+  { term: 'Jornada líquida', meaning: 'Tempo trabalhado no turno, descontado o intervalo.' },
+  { term: 'Dia de trabalho (pessoa-dia)', meaning: 'Uma pessoa trabalhando um dia. 3 pessoas num sábado = 3 dias de trabalho.' },
+  { term: 'Cobertura mínima', meaning: 'Quantidade mínima de pessoas por turno, dia e setor.' },
+  { term: 'Déficit', meaning: 'Postos que ficaram sem gente suficiente na escala.' },
+  { term: 'Violação obrigatória', meaning: 'Quebra de uma regra que não pode ser flexibilizada (ex.: trabalhar na folga fixa). Impede a aprovação.' },
+  { term: 'Validação', meaning: 'Conferência da escala inteira pelas regras. Toda edição exige nova validação antes de aprovar.' },
+  { term: 'Versão', meaning: 'Cada ajuste em escala aprovada gera uma nova versão; as anteriores ficam no histórico.' },
+]

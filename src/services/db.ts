@@ -105,6 +105,9 @@ export const saveShift = async (
     ? unwrap(await supabase.from('shifts').update(v).eq('id', id).select())
     : unwrap(await supabase.from('shifts').insert(v).select())
 
+/** Exclusão lógica: o turno some das telas, sai da cobertura e dos cadastros; escalas antigas o mantêm. */
+export const deleteShift = async (id: string) => unwrap(await supabase.rpc('delete_shift', { p_id: id }))
+
 // ---------- funcionários ----------
 export const listEmployees = async (storeId?: string) => {
   const q = supabase.from('employees').select('*').order('full_name')
@@ -117,6 +120,9 @@ export const saveEmployee = async (id: string | null, v: EmployeeInput) =>
   id
     ? unwrap(await supabase.from('employees').update(v).eq('id', id).select())
     : unwrap(await supabase.from('employees').insert(v).select())
+
+export const setEmployeeStatus = async (id: string, status: 'ativo' | 'inativo') =>
+  unwrap(await supabase.from('employees').update({ status }).eq('id', id).select('id'))
 
 export const listUnavailability = async (employeeId?: string) => {
   const q = supabase.from('employee_unavailability').select('*').order('start_date', { ascending: false })

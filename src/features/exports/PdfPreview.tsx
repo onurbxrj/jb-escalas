@@ -23,6 +23,7 @@ export function PdfPreview({ data, zoom, onError }: { data: ArrayBuffer; zoom: P
       try {
         const pdfjs = await import('pdfjs-dist')
         const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
+        if (!alive) return // cancelado durante o import: não abrir um documento que ninguém encerraria
         pdfjs.GlobalWorkerOptions.workerSrc = worker
         const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)) })
         loading = task

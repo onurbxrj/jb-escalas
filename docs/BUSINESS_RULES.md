@@ -12,6 +12,11 @@ Mesmo dia apenas (saída > entrada). Líquida = saída − entrada − intervalo
 ## Cobertura
 Mínimo por loja × dia da semana × setor × (função opcional) × turno. Um funcionário não preenche postos simultâneos (uma entrada por dia).
 
+## Horário da loja e avisos
+- O gerador não escolhe por conta própria turno que termina depois do fechamento nem dia em que a loja fecha. Se a **cobertura mínima** pedir o turno nesse dia, ele é usado, com aviso.
+- Avisos (não bloqueiam): dia aberto sem cobertura, dia aberto sem ninguém escalado, turno além do horário e turno descartado pela regra (com o motivo).
+- Sem cobertura cadastrada, o selo não diz "cobertura atendida". O gerador **não** inventa meta: para ter equipe num dia, cadastre a cobertura.
+
 ## Hard constraints
 1. Funcionário ativo e sem ausência no dia (férias/afastamento/indisponibilidade).
 2. Uma entrada por funcionário/dia.
@@ -25,7 +30,7 @@ Mínimo por loja × dia da semana × setor × (função opcional) × turno. Um f
 10. Turno pertence à mesma loja e é permitido ao funcionário.
 
 ## Soft constraints (ordem de prioridade)
-Cobertura → equilíbrio de folgas → equilíbrio de domingos → preferências individuais.
+Cobertura → equilíbrio de folgas → equilíbrio de domingos (por setor: sem gente além do necessário, sem repetir a pessoa do domingo anterior e preferindo quem trabalhou menos domingos) → preferências individuais.
 
 ## Status do motor
 `viavel`, `deficit_operacional`, `inviavel_comprovado` (só com prova agregada), `nao_encontrada_no_limite`, `config_invalida`.
@@ -35,3 +40,7 @@ Bloqueada com violação obrigatória, regra não validada pelo RH ou escala sem
 
 ## Histórico
 Transferências e alterações contratuais não alteram escalas aprovadas.
+
+## Exclusão
+- **Turno**: exclusão lógica. Sai da lista, da cobertura mínima, do turno padrão e dos turnos permitidos dos funcionários; não volta a ser editado. Escalas já geradas continuam mostrando o turno. O nome pode ser reutilizado por um turno novo. Para pausar o uso sem excluir, inative.
+- **Escala**: exclusão lógica de rascunho, em revisão ou cancelada. Aprovadas e substituídas são histórico e não podem ser excluídas (bloqueado no banco).

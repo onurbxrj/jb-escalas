@@ -3,12 +3,20 @@ import type { Tone } from '@/components/ui'
 import type { DateStr } from '@/domain/calculations/dates'
 import type { Deficit, GenerationStatus, Violation, Warning } from '@/domain/scheduling/types'
 
+/** Cor do selo de situação da escala (rótulos em `domain/scheduling/labels`). */
+export const STATUS_TONE: Record<string, Tone> = { rascunho: 'warn', em_revisao: 'info', aprovada: 'ok', substituida: 'neutral', cancelada: 'neutral' }
+
 export const GENERATION_LABEL: Record<GenerationStatus, { label: string; tone: Tone }> = {
   viavel: { label: 'Viável — cobertura atendida', tone: 'ok' },
   deficit_operacional: { label: 'Escala válida com déficit operacional', tone: 'warn' },
   inviavel_comprovado: { label: 'Inviável (comprovado)', tone: 'danger' },
   nao_encontrada_no_limite: { label: 'Solução não encontrada no limite de busca', tone: 'warn' },
   config_invalida: { label: 'Configuração insuficiente ou inválida', tone: 'danger' },
+}
+
+/** Sem cobertura cadastrada nada pode faltar: o selo não pode dizer que ela foi atendida. */
+export function generationBadge(status: GenerationStatus, hasCoverage: boolean): { label: string; tone: Tone } {
+  return status === 'viavel' && !hasCoverage ? { label: 'Viável — sem cobertura mínima cadastrada', tone: 'warn' } : GENERATION_LABEL[status]
 }
 
 export function DiagnosticsPanel({

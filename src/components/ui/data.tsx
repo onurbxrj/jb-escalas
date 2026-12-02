@@ -4,10 +4,10 @@ import { IconButton } from './primitives'
 /** Classes de tabela padronizadas (cabeçalho em surface, linhas com borda discreta). */
 export const tableCls = {
   // relative: conteúdo posicionado (ex.: sr-only) fica contido e não alarga a página
-  wrap: 'relative overflow-x-auto rounded-card border border-line bg-white',
-  table: 'w-full text-left text-body',
+  wrap: 'relative overflow-x-auto rounded-card border border-line bg-white shadow-card',
+  table: 'w-full text-left text-body [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child_td]:border-b-0',
   th: 'whitespace-nowrap border-b border-line bg-surface px-3 py-2 text-caption font-semibold uppercase tracking-wide text-muted-strong',
-  td: 'border-b border-line px-3 py-2 align-middle',
+  td: 'border-b border-line px-3 py-2.5 align-middle',
 }
 
 /** Paginação simples; esconde-se quando há uma única página. */

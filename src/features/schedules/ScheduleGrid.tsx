@@ -1,6 +1,6 @@
 import { AlertTriangle, ChevronDown, ChevronRight, Flag } from 'lucide-react'
 import { memo, useMemo } from 'react'
-import { WEEKDAY_LABELS, WEEKDAY_SHORT, weekdayMon0 } from '@/domain/calculations/dates'
+import { WEEKDAY_LABELS, WEEKDAY_SHORT, weekdayMon0, dm } from '@/domain/calculations/dates'
 import type { DateStr } from '@/domain/calculations/dates'
 import { formatDuration, formatHHMM } from '@/domain/calculations/time'
 import type { Entry, Violation } from '@/domain/scheduling/types'
@@ -25,10 +25,9 @@ const KIND_STYLE: Record<Entry['kind'], string> = {
 const net = (e: Entry | undefined) =>
   e?.kind === 'trabalho' && e.start !== undefined && e.end !== undefined ? e.end - e.start - (e.breakMinutes ?? 0) : 0
 
-const dm = (d: DateStr) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 /** Texto principal e secundário da célula (a cor nunca é o único sinal). */
-export function cellText(e: Entry | undefined, density: Density, shiftName?: string): { main: string; sub?: string } {
+function cellText(e: Entry | undefined, density: Density, shiftName?: string): { main: string; sub?: string } {
   if (!e) return { main: '—' }
   switch (e.kind) {
     case 'trabalho': {

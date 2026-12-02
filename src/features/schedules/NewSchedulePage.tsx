@@ -1,4 +1,4 @@
-import { Check, Download, Save } from 'lucide-react'
+import { CalendarPlus, Check, Download, Save } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '@/app/auth'
@@ -18,12 +18,12 @@ import {
   Textarea,
   useToast,
 } from '@/components/ui'
-import { WEEKDAY_LABELS, addDays, diffDays, expandToFullWeeks, startOfWeek } from '@/domain/calculations/dates'
+import { WEEKDAY_LABELS, addDays, diffDays, expandToFullWeeks, startOfWeek, dm, dmy } from '@/domain/calculations/dates'
 import { simulate5x2 } from '@/domain/calculations/simulator'
-import { dmy } from '@/domain/export/build'
-import { applyChange } from '@/domain/scheduling/insights'
-import type { Entry, GenerationResult, ScheduleContext } from '@/domain/scheduling/types'
+import { applyChange, changedKeys, swapEntries } from '@/domain/scheduling/insights'
+import type { GenerationResult, ScheduleContext } from '@/domain/scheduling/types'
 import { validateSchedule } from '@/domain/validation/validateSchedule'
+import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
@@ -32,12 +32,13 @@ import { listHolidays } from '@/services/db'
 import { runEngine } from '@/services/runEngine'
 import { approveSchedule, buildGenerationInput, saveGeneratedDraft } from '@/services/schedules'
 import type { LoadedInput } from '@/services/schedules'
-import { DiagnosticsPanel, GENERATION_LABEL } from './ScheduleParts'
+import { DiagnosticsPanel, GENERATION_LABEL, generationBadge } from './ScheduleParts'
 import { ScheduleWorkspace } from './ScheduleWorkspace'
+import { useEntryHistory } from './useEntryHistory'
 
 const STEPS = ['Configurar', 'Gerar e conferir', 'Finalizar']
+const GENERATOR_WARNINGS = ['TURNO_DESCARTADO', 'JORNADA_INCOMPATIVEL']
 const LAST_STORE = 'jb-escalas:ultima-loja'
-const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 
 /** Segunda a domingo da próxima semana (sugestão para quem gera a escala recorrente). */
 function nextWeek(today: string) {
@@ -65,7 +66,7 @@ export function NewSchedulePage() {
   const suggested = useMemo(() => nextWeek(today), [today])
 
   const [step, setStep] = useState(0)
-  const [storeId, setStoreId] = useState(params.get('loja') ?? localStorage.getItem(LAST_STORE) ?? '')
+  const [pickedStore, setStoreId] = useState(params.get('loja') ?? localStorage.getItem(LAST_STORE) ?? '')
   const [start, setStart] = useState<string>(suggested.start)
   const [end, setEnd] = useState<string>(suggested.end)
   const [loaded, setLoaded] = useState<LoadedInput | null>(null)
@@ -73,8 +74,7 @@ export function NewSchedulePage() {
   const [loading, setLoading] = useState(false)
   const [excluded, setExcluded] = useState<string[]>([])
   const [result, setResult] = useState<GenerationResult | null>(null)
-  const [entries, setEntries] = useState<Entry[]>([])
-  const [history, setHistory] = useState<Entry[][]>([])
+  const { entries, change, undo, reset, canUndo } = useEntryHistory()
   const [generating, setGenerating] = useState(false)
   const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -82,10 +82,8 @@ export function NewSchedulePage() {
   const reqRef = useRef(0)
 
   const stores = lookups.stores.filter((s) => s.active)
-  // loja padrão: a única disponível, ou a última usada
-  useEffect(() => {
-    if (!storeId && stores.length === 1) setStoreId((stores[0] as { id: string }).id)
-  }, [stores, storeId])
+  // loja padrão: a escolhida (ou a última usada); sem escolha, a única disponível
+  const storeId = pickedStore || (stores.length === 1 ? (stores[0]?.id ?? '') : '')
 
   const periodError = useMemo(() => {
     if (!start || !end) return 'Informe o período.'
@@ -130,16 +128,15 @@ export function NewSchedulePage() {
     else if (!input.rules.some((r) => r.rhValidated)) alerts.push({ tone: 'warn', text: 'As regras trabalhistas ainda não foram validadas pelo RH: a escala poderá ser gerada e salva como rascunho, mas não aprovada oficialmente.' })
     if (sim && sim.additionalHires > 0) alerts.push({ tone: 'warn', text: `Estimativa: faltam cerca de ${sim.additionalHires} funcionário(s) para atender a cobertura mínima.` })
   }
+  const badge = result ? generationBadge(result.status, (input?.coverages ?? []).some((c) => c.minCount > 0)) : null
   const blocking = alerts.some((a) => a.tone === 'danger')
 
-  const ctx: ScheduleContext | null = useMemo(() => (input ? { employees: active, shifts: input.shifts, rules: input.rules, absences: input.absences, coverages: input.coverages, history: input.history } : null), [input, active])
+  const ctx: ScheduleContext | null = useMemo(() => (input ? { employees: active, shifts: input.shifts, rules: input.rules, absences: input.absences, coverages: input.coverages, storeHours: input.storeHours, history: input.history } : null), [input, active])
   const range = result ? { rangeStart: result.rangeStart, rangeEnd: result.rangeEnd } : null
   const validation = useMemo(() => (ctx && range ? validateSchedule(ctx, entries, range) : null), [ctx, range?.rangeStart, range?.rangeEnd, entries]) // eslint-disable-line react-hooks/exhaustive-deps
-  const dirtyKeys = useMemo(() => {
-    if (!result) return new Set<string>()
-    const orig = new Map(result.entries.map((e) => [`${e.employeeId}|${e.date}`, JSON.stringify([e.kind, e.shiftId, e.start, e.end, e.breakMinutes])]))
-    return new Set(entries.filter((e) => orig.get(`${e.employeeId}|${e.date}`) !== JSON.stringify([e.kind, e.shiftId, e.start, e.end, e.breakMinutes])).map((e) => `${e.employeeId}|${e.date}`))
-  }, [result, entries])
+  // avisos do gerador (turno descartado, carga incompatível) não dependem das edições; os da validação são recalculados
+  const shownWarnings = useMemo(() => [...(result?.warnings ?? []).filter((w) => GENERATOR_WARNINGS.includes(w.code)), ...(validation?.warnings ?? [])], [result, validation])
+  const dirtyKeys = useMemo(() => changedKeys(result?.entries ?? [], entries), [result, entries])
 
   const gridEmployees = useMemo(
     () => (loaded ? active.map((e) => { const row = loaded.employeeRows.find((r) => r.id === e.id); return { id: e.id, name: e.name, role: roleName(row?.job_role_id ?? ''), department: dept(e.departmentId) } }) : []),
@@ -154,8 +151,7 @@ export function NewSchedulePage() {
     try {
       const r = await runEngine(input)
       setResult(r)
-      setEntries(r.entries)
-      setHistory([])
+      reset(r.entries)
       localStorage.setItem(LAST_STORE, storeId)
     } catch (e) {
       setError(friendlyError(e))
@@ -173,7 +169,7 @@ export function NewSchedulePage() {
     setSaving(then)
     setError(null)
     try {
-      const final: GenerationResult = { ...result, entries, conflicts: validation.conflicts, deficits: validation.deficits, warnings: validation.warnings }
+      const final: GenerationResult = { ...result, entries, conflicts: validation.conflicts, deficits: validation.deficits, warnings: shownWarnings }
       const id = await saveGeneratedDraft(storeId, input, final, loaded?.employeeRows ?? [])
       if (then === 'aprovar') {
         await approveSchedule(id, justification.trim() || null)
@@ -196,7 +192,8 @@ export function NewSchedulePage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Nova escala" subtitle="Em três passos: configure, confira e finalize." />
+      <PageHeader icon={CalendarPlus} title="Nova escala" subtitle="Em três passos: configure, confira e finalize." />
+      {step === 0 && <PageHelp topic="escalas" />}
       <ol className="flex flex-wrap gap-2 text-body" aria-label="Etapas">
         {STEPS.map((s, i) => (
           <li key={s} aria-current={i === step ? 'step' : undefined} className={`flex items-center gap-2 rounded-full px-3 py-1 ${i === step ? 'bg-ink font-semibold text-white' : i < step ? 'bg-brand-soft text-ink' : 'bg-surface-2 text-muted-strong'}`}>
@@ -305,7 +302,7 @@ export function NewSchedulePage() {
           {!generating && result && result.status !== 'config_invalida' && validation && ctx && (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <Badge tone={GENERATION_LABEL[result.status].tone}>{GENERATION_LABEL[result.status].label}</Badge>
+                {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
                 <span className="text-body text-muted-strong">Clique em uma célula para ajustar; o impacto é recalculado na hora.</span>
               </div>
               <ScheduleWorkspace
@@ -323,20 +320,14 @@ export function NewSchedulePage() {
                 storeName={stores.find((s) => s.id === storeId)?.name}
                 dirtyKeys={dirtyKeys}
                 actions={
-                  <Button disabled={history.length === 0} onClick={() => { const prev = history[history.length - 1]; if (prev) { setEntries(prev); setHistory(history.slice(0, -1)) } }}>Desfazer</Button>
+                  <Button disabled={!canUndo} onClick={undo}>Desfazer</Button>
                 }
                 edit={{
-                  onApply: (e) => { setHistory((h) => [...h, entries]); setEntries(applyChange(entries, e)) },
-                  onSwap: (employeeId, date, otherId) => {
-                    const a = entries.find((x) => x.employeeId === employeeId && x.date === date)
-                    const b = entries.find((x) => x.employeeId === otherId && x.date === date)
-                    if (!a || !b) return
-                    setHistory((h) => [...h, entries])
-                    setEntries(entries.map((x) => (x === a ? { ...b, employeeId } : x === b ? { ...a, employeeId: otherId } : x)))
-                  },
+                  onApply: (e) => change(applyChange(entries, e)),
+                  onSwap: (employeeId, date, otherId) => change(swapEntries(entries, employeeId, date, otherId)),
                 }}
               />
-              <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={validation.warnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />
+              <DiagnosticsPanel conflicts={validation.conflicts} deficits={validation.deficits} warnings={shownWarnings} diagnostics={result.diagnostics} names={{ shift: (x) => ctx.shifts.find((s) => s.id === x)?.name ?? x, dept }} label={dm} />
               <div className="flex flex-wrap justify-between gap-2">
                 <div className="flex gap-2">
                   <Button onClick={() => setStep(0)}>Voltar</Button>

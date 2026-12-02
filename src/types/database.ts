@@ -1,3 +1,4 @@
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -270,14 +271,14 @@ isOneToOne: false
                   ]
                 },"schedules": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"created_at": string,"created_by": string | null,"deficit_accepted": boolean,"deficit_count": number,"generation_status": string | null,"hard_violation_count": number,"id": string,"justification": string | null,"notes": string | null,"parent_id": string | null,"period_end": string,"period_start": string,"rules_snapshot": Json | null,"status": string,"store_id": string,"updated_at": string,"validated_at": string | null,"validation": Json | null,"version": number
+                    "approved_at": string | null,"approved_by": string | null,"created_at": string,"created_by": string | null,"deficit_accepted": boolean,"deficit_count": number,"deleted_at": string | null,"generation_status": string | null,"hard_violation_count": number,"id": string,"justification": string | null,"notes": string | null,"parent_id": string | null,"period_end": string,"period_start": string,"rules_snapshot": Json | null,"status": string,"store_id": string,"updated_at": string,"validated_at": string | null,"validation": Json | null,"version": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"deficit_accepted"?: boolean,"deficit_count"?: number,"generation_status"?: string | null,"hard_violation_count"?: number,"id"?: string,"justification"?: string | null,"notes"?: string | null,"parent_id"?: string | null,"period_end": string,"period_start": string,"rules_snapshot"?: Json | null,"status"?: string,"store_id": string,"updated_at"?: string,"validated_at"?: string | null,"validation"?: Json | null,"version"?: number
+                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"deficit_accepted"?: boolean,"deficit_count"?: number,"deleted_at"?: string | null,"generation_status"?: string | null,"hard_violation_count"?: number,"id"?: string,"justification"?: string | null,"notes"?: string | null,"parent_id"?: string | null,"period_end": string,"period_start": string,"rules_snapshot"?: Json | null,"status"?: string,"store_id": string,"updated_at"?: string,"validated_at"?: string | null,"validation"?: Json | null,"version"?: number
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"deficit_accepted"?: boolean,"deficit_count"?: number,"generation_status"?: string | null,"hard_violation_count"?: number,"id"?: string,"justification"?: string | null,"notes"?: string | null,"parent_id"?: string | null,"period_end"?: string,"period_start"?: string,"rules_snapshot"?: Json | null,"status"?: string,"store_id"?: string,"updated_at"?: string,"validated_at"?: string | null,"validation"?: Json | null,"version"?: number
+                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"deficit_accepted"?: boolean,"deficit_count"?: number,"deleted_at"?: string | null,"generation_status"?: string | null,"hard_violation_count"?: number,"id"?: string,"justification"?: string | null,"notes"?: string | null,"parent_id"?: string | null,"period_end"?: string,"period_start"?: string,"rules_snapshot"?: Json | null,"status"?: string,"store_id"?: string,"updated_at"?: string,"validated_at"?: string | null,"validation"?: Json | null,"version"?: number
                   }
                   Relationships: [
                     {
@@ -296,14 +297,14 @@ isOneToOne: false
                   ]
                 },"shifts": {
                   Row: {
-                    "active": boolean,"break_minutes": number,"created_at": string,"end_time": string,"id": string,"name": string,"net_minutes": number,"start_time": string,"store_id": string,"updated_at": string
+                    "active": boolean,"break_minutes": number,"created_at": string,"deleted_at": string | null,"end_time": string,"id": string,"name": string,"net_minutes": number,"start_time": string,"store_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"break_minutes"?: number,"created_at"?: string,"end_time": string,"id"?: string,"name": string,"net_minutes"?: number,"start_time": string,"store_id": string,"updated_at"?: string
+                    "active"?: boolean,"break_minutes"?: number,"created_at"?: string,"deleted_at"?: string | null,"end_time": string,"id"?: string,"name": string,"net_minutes"?: number,"start_time": string,"store_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "active"?: boolean,"break_minutes"?: number,"created_at"?: string,"end_time"?: string,"id"?: string,"name"?: string,"net_minutes"?: number,"start_time"?: string,"store_id"?: string,"updated_at"?: string
+                    "active"?: boolean,"break_minutes"?: number,"created_at"?: string,"deleted_at"?: string | null,"end_time"?: string,"id"?: string,"name"?: string,"net_minutes"?: number,"start_time"?: string,"store_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -399,6 +400,12 @@ isOneToOne: false
                            },
 "create_revision":
 { Args: { "p_id": string }; Returns: string
+                           },
+"delete_schedule":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
+"delete_shift":
+{ Args: { "p_id": string }; Returns: undefined
                            },
 "has_store_access":
 { Args: { "p_store": string }; Returns: boolean

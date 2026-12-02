@@ -5,6 +5,7 @@ import type {
   Employee,
   Entry,
   Shift,
+  StoreHour,
   WorkRule,
 } from '@/domain/scheduling/types'
 import type {
@@ -12,6 +13,7 @@ import type {
   EmployeeRow,
   ScheduleEntryRow,
   ShiftRow,
+  StoreHour as StoreHourRow,
   UnavailabilityRow,
   WorkRuleRow,
 } from './db'
@@ -73,6 +75,12 @@ export const toCoverage = (c: CoverageRow): Coverage => ({
   jobRoleId: c.job_role_id,
   shiftId: c.shift_id,
   minCount: c.min_count,
+})
+
+export const toStoreHour = (h: StoreHourRow): StoreHour => ({
+  weekday: h.weekday,
+  isOpen: h.is_open,
+  close: h.close_time ? timeToMinutes(h.close_time) : null,
 })
 
 export const toEntry = (r: ScheduleEntryRow): Entry => ({

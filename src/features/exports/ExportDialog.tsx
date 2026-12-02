@@ -1,9 +1,10 @@
 import { Copy, Download, FileSpreadsheet, FileText, Image as ImageIcon, Printer, Share2 } from 'lucide-react'
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Field, Input, Modal, Select, Skeleton, useToast } from '@/components/ui'
 import { buildDocument, filterDataset } from '@/domain/export/build'
 import type { ExportDataset, ExportFormat, ExportModelId, ExportOptions } from '@/domain/export/types'
 import { buildWhatsAppText } from '@/domain/export/whatsapp'
+import { statusUpper } from '@/domain/scheduling/labels'
 import { friendlyError } from '@/lib/supabase'
 import { printBlob, saveBlob, saveBlobs } from '@/services/export/download'
 import { PdfPreview } from './PdfPreview'
@@ -23,6 +24,10 @@ const FORMATS: { id: ExportFormat; label: string; icon: typeof FileText }[] = [
   { id: 'print', label: 'Imprimir', icon: Printer },
   { id: 'whatsapp', label: 'WhatsApp', icon: Share2 },
 ]
+
+/** A imagem precisa ser legível no celular: no máximo 8 dias por bloco e o mensal em retrato. */
+const docFor = (ds: ExportDataset, o: ExportOptions) =>
+  buildDocument(ds, o.format === 'png' ? { ...o, maxDayColumns: 8, orientation: o.model === 'mensal' ? 'portrait' : o.orientation } : o)
 
 type Preview =
   | { kind: 'loading' }
@@ -60,6 +65,8 @@ export function ExportDialog({
     to: dataset.scheduleEnd,
   })
   const [preview, setPreview] = useState<Preview>({ kind: 'loading' })
+  // identidade estável: uma função nova a cada render recarregaria o PDF inteiro
+  const onPdfError = useCallback((message: string) => setPreview({ kind: 'error', message }), [])
   const [zoom, setZoom] = useState('page-width')
   const [busy, setBusy] = useState(false)
   const urls = useRef<string[]>([])
@@ -110,7 +117,7 @@ export function ExportDialog({
           }
           return alive && setPreview({ kind: 'xlsx', sheets: wb.worksheets.map((w) => ({ name: w.name, rows: w.rowCount })), table })
         }
-        const doc = buildDocument(dataset, o.format === 'png' ? { ...o, maxDayColumns: 8, orientation: o.model === 'mensal' ? 'portrait' : o.orientation } : o)
+        const doc = docFor(dataset, o)
         if (o.format === 'png') {
           const { renderPng } = await import('@/services/export/png')
           const pages = await renderPng(doc)
@@ -150,7 +157,7 @@ export function ExportDialog({
         toast.success('Excel gerado', 'Arquivo com as abas Escala, Detalhado, Resumo e Cobertura.')
       } else if (o.format === 'png') {
         const { renderPng } = await import('@/services/export/png')
-        const pages = await renderPng(buildDocument(dataset, { ...o, maxDayColumns: 8, orientation: o.model === 'mensal' ? 'portrait' : o.orientation }))
+        const pages = await renderPng(docFor(dataset, o))
         await saveBlobs(pages)
         toast.success(pages.length > 1 ? `${pages.length} imagens geradas` : 'Imagem gerada')
       } else {
@@ -265,7 +272,7 @@ export function ExportDialog({
 
         {/* pré-visualização */}
         <div className="flex min-h-[420px] flex-col gap-3">
-          {dataset.status !== 'aprovada' && <Alert tone="warn">Esta escala ainda não está aprovada: o documento sairá identificado como <strong>{dataset.status === 'rascunho' ? 'RASCUNHO' : dataset.status.replace('_', ' ').toUpperCase()}</strong>.</Alert>}
+          {dataset.status !== 'aprovada' && <Alert tone="warn">Esta escala ainda não está aprovada: o documento sairá identificado como <strong>{statusUpper(dataset.status)}</strong>.</Alert>}
           <div className="flex flex-wrap items-center justify-between gap-2 text-body">
             <span className="font-semibold">Pré-visualização</span>
             <span className="flex items-center gap-3 text-muted-strong">
@@ -292,7 +299,7 @@ export function ExportDialog({
             {preview.kind === 'empty' && <p className="p-6 text-center text-body text-muted-strong">{preview.message}</p>}
             {preview.kind === 'error' && <Alert tone="danger" title="Não foi possível gerar a pré-visualização">{preview.message}</Alert>}
             {preview.kind === 'pdf' && (
-              <PdfPreview data={preview.bytes} zoom={zoom === 'page-width' ? 'page-width' : Number(zoom)} onError={(m) => setPreview({ kind: 'error', message: m })} />
+              <PdfPreview data={preview.bytes} zoom={zoom === 'page-width' ? 'page-width' : Number(zoom)} onError={onPdfError} />
             )}
             {preview.kind === 'png' && (
               <div className="space-y-3">
