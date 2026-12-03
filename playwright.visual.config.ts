@@ -8,7 +8,7 @@ export default defineConfig({
   timeout: 180_000,
   expect: { timeout: 15_000 },
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:5173', locale: 'pt-BR', ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+  use: { baseURL: 'http://localhost:5173', locale: 'pt-BR', reducedMotion: 'reduce', ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
   webServer: {
     command: 'npm run dev -- --host localhost --port 5173 --strictPort',
     url: 'http://localhost:5173',

@@ -62,6 +62,9 @@ Login com painel da marca, grade com faixa de cor por turno e resumo, lista de e
 ## Revisão de operação e celular (2026-12-02)
 Escala por dia no celular, barras de ação fixas, campos obrigatórios marcados, preparação da loja passo a passo, listas em blocos no celular, menu agrupado (detalhes em `UI_UX_AUDIT.md`). Verificado: typecheck, lint, `npm test` (193), `test:e2e` (16), `test:visual` (13; axe sem violações; 7 larguras, incluindo a área de conteúdo) e `build`.
 
+## Visão geral e movimento (2026-12-02)
+Visão geral com saudação, semana atual e próxima de cada loja (com Gerar/Abrir e quem trabalha hoje) e cartões em cascata; leve animação de entrada no login e na troca de página, desligada por "reduzir movimento" (os testes rodam assim). Verificado: typecheck, lint, `npm test` (195), `test:e2e` (16), `test:visual` (13, axe sem violações) e `build`.
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).

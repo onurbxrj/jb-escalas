@@ -40,7 +40,7 @@ Inter (pacote `@fontsource-variable/inter`, local, sem CDN). Escala: `text-displ
 Escala de 4 px do Tailwind, usando apenas: `1`=4, `2`=8, `3`=12, `4`=16, `6`=24, `8`=32, `12`=48 px (ex.: `gap-2`, `p-4`, `mb-6`).
 
 ## Forma
-`rounded-control` 8 px (botões, campos), `rounded-card` 12 px (cartões), `shadow-card` (sutil), `shadow-overlay` (menus, painéis, diálogos). Sem gradientes, sem glassmorphism, sem animação além de rotação de carregamento (respeita `prefers-reduced-motion`).
+`rounded-control` 8 px (botões, campos), `rounded-card` 12 px (cartões), `shadow-card` (sutil), `shadow-overlay` (menus, painéis, diálogos). Sem gradientes nem glassmorphism. Movimento curto e só de entrada (tokens `animate-fade-up`, `animate-fade-in`, `animate-cell-in`): troca de página, login (painel e desenho da escala em diagonal) e cartões da Visão geral em cascata; cartões de ação sobem 2 px ao passar o mouse. Tudo some com `prefers-reduced-motion`. As animações usam `backwards` para não deixar `transform` aplicado (que quebraria elementos fixos dentro da página).
 
 ## Componentes (`@/components/ui`)
 | Componente | Observações de uso |

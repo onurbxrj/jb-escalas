@@ -183,7 +183,10 @@ export function AppLayout() {
           </div>
         </header>
         <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
-          <Outlet />
+          {/* cada página entra com um leve deslizar (chave = rota) */}
+          <div key={location.pathname} className="animate-fade-up">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
