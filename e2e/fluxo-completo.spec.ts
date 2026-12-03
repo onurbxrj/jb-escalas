@@ -469,6 +469,37 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     await expect(page.getByLabel('Perfil de Administrador Demo')).toHaveValue('admin')
   })
 
+  test('meu perfil: troca o próprio nome e a senha', async ({ page }) => {
+    await login(page, 'gestor@demo.local')
+    await page.getByRole('button', { name: /menu do usuário/ }).click()
+    await page.getByRole('menuitem', { name: 'Meu perfil' }).click()
+    await expect(page.getByRole('heading', { name: 'Meu perfil' })).toBeVisible()
+    await expect(page.getByLabel('E-mail')).toHaveValue('gestor@demo.local')
+    await expect(page.getByLabel('Perfil de acesso')).toHaveValue('Gestor de loja')
+
+    const name = page.getByLabel('Nome', { exact: true })
+    const original = await name.inputValue()
+    await name.fill(' ')
+    await page.getByRole('button', { name: 'Salvar nome' }).click()
+    await expect(page.getByText('Informe ao menos 2 letras.')).toBeVisible()
+    await name.fill(`Gestora ${rand}`)
+    await page.getByRole('button', { name: 'Salvar nome' }).click()
+    await expect(page.getByText('Nome atualizado')).toBeVisible()
+    await expect(page.getByRole('banner').getByText(`Gestora ${rand}`)).toBeVisible() // topo atualiza sem recarregar
+
+    // senha: confere a repetição; troca, entra com a nova e volta à de demonstração
+    await page.getByLabel('Nova senha', { exact: true }).fill('nova-senha-123')
+    await page.getByLabel('Confirmar nova senha').fill('outra-coisa-123')
+    await page.getByRole('button', { name: 'Trocar senha' }).click()
+    await expect(page.getByText('As senhas não conferem.')).toBeVisible()
+    await page.getByLabel('Confirmar nova senha').fill('nova-senha-123')
+    await page.getByRole('button', { name: 'Trocar senha' }).click()
+    await expect(page.getByText('Senha alterada')).toBeVisible()
+    const c = await loginAs('gestor@demo.local', 'nova-senha-123')
+    must(await c.auth.updateUser({ password: 'demo1234' }), 'restaurar senha')
+    must(await c.rpc('update_my_profile', { p_full_name: original }), 'restaurar nome')
+  })
+
   test('simulador calcula o exemplo do enunciado', async ({ page }) => {
     await login(page, 'admin@demo.local')
     await page.getByRole('link', { name: 'Simulador 5x2' }).click()

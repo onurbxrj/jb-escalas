@@ -11,11 +11,12 @@ import {
   PanelLeftOpen,
   Settings,
   Store,
+  UserRound,
   Users,
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '@/app/auth'
 import { IconButton, Menu } from '@/components/ui'
 
@@ -98,7 +99,8 @@ export function AppLayout() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(STORAGE_KEY) === '1')
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
-  const current = items.find((i) => (i.end ? location.pathname === i.to : location.pathname.startsWith(i.to)))?.label ?? ''
+  const navigate = useNavigate()
+  const current = items.find((i) => (i.end ? location.pathname === i.to : location.pathname.startsWith(i.to)))?.label ?? (location.pathname === '/perfil' ? 'Meu perfil' : '')
 
   useEffect(() => localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0'), [collapsed])
   useEffect(() => setMobileOpen(false), [location.pathname])
@@ -165,7 +167,10 @@ export function AppLayout() {
           <Menu
             label="Menu do usuário"
             triggerLabel={null}
-            items={[{ label: 'Sair', icon: <LogOut className="size-4" aria-hidden />, onSelect: () => void signOut() }]}
+            items={[
+              { label: 'Meu perfil', icon: <UserRound className="size-4" aria-hidden />, onSelect: () => navigate('/perfil') },
+              { label: 'Sair', icon: <LogOut className="size-4" aria-hidden />, onSelect: () => void signOut() },
+            ]}
             trigger={
               <>
                 <span aria-hidden className="flex size-8 items-center justify-center rounded-full bg-ink text-caption font-semibold text-white">

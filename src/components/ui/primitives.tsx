@@ -80,7 +80,7 @@ export function IconButton({
 
 /* ---------- Campos ---------- */
 const fieldCls =
-  'w-full rounded-control border border-line-strong bg-white px-3 py-2 text-body text-fg placeholder:text-muted disabled:bg-surface-2 disabled:text-muted-strong aria-[invalid=true]:border-danger max-sm:min-h-11'
+  'w-full rounded-control border border-line-strong bg-white px-3 py-2 text-body text-fg placeholder:text-muted disabled:bg-surface-2 disabled:text-muted-strong [&[readonly]]:border-line [&[readonly]]:bg-surface-2 [&[readonly]]:text-muted-strong aria-[invalid=true]:border-danger max-sm:min-h-11'
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...p },

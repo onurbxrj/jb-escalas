@@ -411,6 +411,32 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
     })
   })
 
+  describe('meu perfil', () => {
+    const me = async (c: SupabaseClient) => {
+      const id = (await c.auth.getUser()).data.user?.id ?? ''
+      return must(await w.admin.from('profiles').select('full_name, role, active').eq('id', id).single(), 'perfil') as { full_name: string; role: string; active: boolean }
+    }
+
+    it('a pessoa troca o próprio nome; perfil e situação não mudam', async () => {
+      const before = await me(w.manager)
+      try {
+        expect((await w.manager.rpc('update_my_profile', { p_full_name: '  Gestora Renomeada  ' })).error).toBeNull()
+        expect(await me(w.manager)).toEqual({ ...before, full_name: 'Gestora Renomeada' })
+      } finally {
+        must(await w.manager.rpc('update_my_profile', { p_full_name: before.full_name }), 'restaurar')
+      }
+    })
+
+    it('recusa nome vazio ou longo demais, com mensagem', async () => {
+      expect((await w.manager.rpc('update_my_profile', { p_full_name: ' ' })).error?.message).toMatch(/entre 2 e 80/)
+      expect((await w.manager.rpc('update_my_profile', { p_full_name: 'x'.repeat(81) })).error?.message).toMatch(/entre 2 e 80/)
+    })
+
+    it('visitante sem login não usa a função', async () => {
+      expect((await anonClient().rpc('update_my_profile', { p_full_name: 'Invasor' })).error).not.toBeNull()
+    })
+  })
+
   describe('usuários: criação pelo app e proteção do último administrador', () => {
     const uid = async (c: SupabaseClient) => (await c.auth.getUser()).data.user?.id ?? ''
     const create = async (c: SupabaseClient, body: Record<string, unknown>) => {
