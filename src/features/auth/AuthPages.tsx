@@ -20,7 +20,8 @@ function RotationMotif() {
       {Array.from({ length: ROWS * 7 }, (_, i) => {
         const row = Math.floor(i / 7)
         const off = (i % 7) === (row + 5) % 7 || (i % 7) === (row + 6) % 7
-        return <span key={i} className={`h-10 rounded-control ${off ? 'bg-brand' : 'bg-white/10'}`} />
+        // as células entram em diagonal, como a folga que gira pela equipe
+        return <span key={i} style={{ animationDelay: `${300 + (row + (i % 7)) * 45}ms` }} className={`h-10 animate-cell-in rounded-control ${off ? 'bg-brand' : 'bg-white/10'}`} />
       })}
     </div>
   )
@@ -46,7 +47,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle?: string
     <div className="grid min-h-full bg-white lg:grid-cols-[minmax(420px,5fr)_7fr]">
       <main className="flex flex-col px-6 py-6 sm:px-12 sm:py-12">
         <Mark />
-        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
+        <div className="mx-auto flex w-full max-w-sm flex-1 animate-fade-up flex-col justify-center py-12">
           <h1 className="text-title font-bold tracking-tight">{title}</h1>
           {subtitle && <p className="mt-1 mb-6 text-body text-muted-strong">{subtitle}</p>}
           {!subtitle && <div className="mb-6" />}
@@ -58,14 +59,14 @@ function Shell({ title, subtitle, children }: { title: string; subtitle?: string
         <p className="text-caption text-muted">Grupo JB Pescados · acesso restrito à equipe autorizada</p>
       </main>
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-ink p-12 text-white lg:flex">
-        <div className="max-w-xl">
+        <div className="max-w-xl animate-fade-up" style={{ animationDelay: '120ms' }}>
           <p className="max-w-md text-display font-bold tracking-tight text-balance">
             Escala 5x2 sem <span className="text-brand">buraco</span> no balcão.
           </p>
           <p className="mt-4 max-w-md text-heading text-white/75">Monta a semana, confere as regras e mostra quem falta, dia por dia e turno por turno.</p>
           <ul className="mt-8 space-y-3">
             {POINTS.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-center gap-3 text-body">
+              <li key={text} className="flex animate-fade-up items-center gap-3 text-body" style={{ animationDelay: `${260 + POINTS.findIndex((p) => p.text === text) * 90}ms` }}>
                 <Icon className="size-5 shrink-0 text-brand" aria-hidden /> {text}
               </li>
             ))}

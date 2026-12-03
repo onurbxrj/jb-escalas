@@ -7,7 +7,7 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:5173', trace: 'retain-on-failure', screenshot: 'only-on-failure', locale: 'pt-BR' },
+  use: { baseURL: 'http://localhost:5173', trace: 'retain-on-failure', screenshot: 'only-on-failure', locale: 'pt-BR', reducedMotion: 'reduce' },
   webServer: {
     command: 'npm run dev -- --host localhost --port 5173 --strictPort',
     url: 'http://localhost:5173',
