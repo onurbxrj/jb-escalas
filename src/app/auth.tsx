@@ -16,6 +16,8 @@ interface AuthState {
   profile: Profile | null
   isAdmin: boolean
   signOut: () => Promise<void>
+  /** relê o perfil (ex.: depois de trocar o nome) */
+  refreshProfile: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -67,8 +69,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await supabase.auth.signOut()
       },
+      refreshProfile: () => loadProfile(session),
     }),
-    [loading, session, profile],
+    [loading, session, profile, loadProfile],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

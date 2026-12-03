@@ -65,6 +65,9 @@ Escala por dia no celular, barras de ação fixas, campos obrigatórios marcados
 ## Visão geral e movimento (2026-12-02)
 Visão geral com saudação, semana atual e próxima de cada loja (com Gerar/Abrir e quem trabalha hoje) e cartões em cascata; leve animação de entrada no login e na troca de página, desligada por "reduzir movimento" (os testes rodam assim). Verificado: typecheck, lint, `npm test` (195), `test:e2e` (16), `test:visual` (13, axe sem violações) e `build`.
 
+## Meu perfil (2026-12-02)
+Menu do usuário → Meu perfil: trocar o próprio nome (função `update_my_profile`, migration 10, que não altera perfil nem situação) e a senha (Auth). E-mail só leitura. Verificado: typecheck, lint, `npm test` (195), `test:db` (35), `test:e2e` (17), `test:visual` (13) e `build`.
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).

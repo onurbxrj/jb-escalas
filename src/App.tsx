@@ -7,6 +7,7 @@ import { CoveragePage } from '@/features/coverage/CoveragePage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { EmployeesPage } from '@/features/employees/EmployeesPage'
 import { HelpPage } from '@/features/help/HelpPage'
+import { ProfilePage } from '@/features/profile/ProfilePage'
 import { NewSchedulePage } from '@/features/schedules/NewSchedulePage'
 import { ScheduleEditorPage } from '@/features/schedules/ScheduleEditorPage'
 import { SchedulesPage } from '@/features/schedules/SchedulesPage'
@@ -54,6 +55,7 @@ export default function App() {
               <Route path="simulador" element={<SimulatorPage />} />
               <Route path="configuracoes" element={<SettingsPage />} />
               <Route path="ajuda" element={<HelpPage />} />
+              <Route path="perfil" element={<ProfilePage />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

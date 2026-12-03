@@ -461,6 +461,9 @@ isOneToOne: false
                            },
 "transfer_employee":
 { Args: { "p_employee": string,"p_notes"?: string,"p_on": string,"p_to_store": string }; Returns: undefined
+                           },
+"update_my_profile":
+{ Args: { "p_full_name": string }; Returns: undefined
                            }
           }
           Enums: {
