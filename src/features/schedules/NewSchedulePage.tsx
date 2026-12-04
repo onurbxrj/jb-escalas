@@ -36,6 +36,7 @@ import { addUnavailability, listHolidays, replacePeaks } from '@/services/db'
 import { runEngine } from '@/services/runEngine'
 import { approveSchedule, buildGenerationInput, saveGeneratedDraft } from '@/services/schedules'
 import type { LoadedInput } from '@/services/schedules'
+import { floaterLine, orderHint } from './floaterText'
 import { PeakEditor } from './PeakEditor'
 import { DiagnosticsPanel, GENERATION_LABEL, generationBadge } from './ScheduleParts'
 import { ScheduleWorkspace } from './ScheduleWorkspace'
@@ -149,7 +150,7 @@ export function NewSchedulePage() {
   const dirtyKeys = useMemo(() => changedKeys(result?.entries ?? [], entries), [result, entries])
 
   const gridEmployees = useMemo(
-    () => (loaded ? active.map((e) => { const row = loaded.employeeRows.find((r) => r.id === e.id); return { id: e.id, name: e.name, role: roleName(row?.job_role_id ?? ''), department: dept(e.departmentId) } }) : []),
+    () => (loaded ? active.map((e) => { const row = loaded.employeeRows.find((r) => r.id === e.id); return { id: e.id, name: e.name, role: roleName(row?.job_role_id ?? e.jobRoleId), department: dept(e.departmentId) } }) : []),
     [loaded, active, lookups.roles, lookups.departments], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
@@ -312,6 +313,13 @@ export function NewSchedulePage() {
                     </p>
                   )}
                 </Card>
+                {loaded && loaded.floaters.length > 0 && (
+                  <Card className="space-y-2">
+                    <h2 className="text-heading font-semibold">Folguistas</h2>
+                    <ul className="space-y-0.5 text-body">{loaded.floaters.map((f) => <li key={f.id}>{floaterLine(f)}</li>)}</ul>
+                    {orderHint(loaded.floaters) && <Alert tone="warn">{orderHint(loaded.floaters)}</Alert>}
+                  </Card>
+                )}
                 <PeakEditor
                   peaks={peaks}
                   onChange={(next) => { setPeaks(next); setPeaksDirty(true) }}
@@ -345,7 +353,7 @@ export function NewSchedulePage() {
                       </div>
                       <div>
                         <p className="mb-1 text-body font-medium">Ausências</p>
-                        {input.absences.length === 0 ? <p className="text-body text-muted-strong">Nenhuma no período.</p> : <ul className="space-y-0.5 text-body">{input.absences.map((a, i) => <li key={i}>{input.employees.find((e) => e.id === a.employeeId)?.name}: {a.kind} de {dm(a.startDate)} a {dm(a.endDate)}</li>)}</ul>}
+                        {input.absences.length === 0 ? <p className="text-body text-muted-strong">Nenhuma no período.</p> : <ul className="space-y-0.5 text-body">{input.absences.map((a, i) => <li key={i}>{input.employees.find((e) => e.id === a.employeeId)?.name}: {a.kind === 'outra_loja' ? `em ${a.note ?? 'outra loja'}` : a.kind} de {dm(a.startDate)} a {dm(a.endDate)}</li>)}</ul>}
                       </div>
                     </div>
                   </div>

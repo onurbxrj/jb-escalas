@@ -18,6 +18,8 @@ import type { DateRange } from '@/domain/validation/validateSchedule'
 import { supabase } from '@/lib/supabase'
 import { listPeaks, listStoreHours, unwrap } from './db'
 import type { EmployeeRow, ScheduleRow } from './db'
+import { applyFloaters } from './floaters'
+import type { FloaterApplied, FloaterContext, FloaterSummary } from './floaters'
 import { snapshotsOf, toAbsence, toCoverage, toEmployee, toEntry, toPeak, toRule, toShift, toStoreHour } from './mappers'
 
 export const HISTORY_DAYS = 21
@@ -79,6 +81,25 @@ export function relevantRules(rules: WorkRule[], employees: Employee[], range: D
 export interface LoadedInput {
   input: GenerationInput
   employeeRows: EmployeeRow[]
+  /** folguistas que envolvem a loja (para o assistente mostrar e sugerir a ordem) */
+  floaters: FloaterSummary[]
+}
+
+/** Folguistas da loja e os que a cobrem: plano por semana, trabalho nas outras lojas e dias "Em outra loja". */
+async function loadFloaters(storeId: string, range: { start: DateStr; end: DateStr }): Promise<FloaterApplied> {
+  const data = unwrap(await supabase.rpc('floater_context', { p_store: storeId, p_from: range.start, p_to: range.end }))
+  return applyFloaters(data as unknown as FloaterContext, storeId, range)
+}
+
+/** Junta os folguistas à equipe: quem é da loja ganha o plano; quem cobre a loja entra (se ativo). */
+function withFloaters(employees: Employee[], fl: FloaterApplied, excluded: Set<string> = new Set()): Employee[] {
+  const plan = new Map(fl.employees.map((e) => [e.id, e]))
+  const merged = employees.map((e) => {
+    const f = plan.get(e.id)
+    return f ? { ...e, floater: f.floater, ...(f.roles && { roles: f.roles }) } : e
+  })
+  const visitors = fl.employees.filter((f) => f.active && !excluded.has(f.id) && !employees.some((e) => e.id === f.id))
+  return [...merged, ...visitors]
 }
 
 /** Monta a entrada do motor com dados reais da loja (nada de dados fixos no código). */
@@ -99,8 +120,9 @@ export async function buildGenerationInput(
   ])
   const excluded = new Set(opts.excludeEmployeeIds ?? [])
   const employeeRows = empRows.filter((e) => !excluded.has(e.id))
-  const employees = await attachRoles(employeeRows.map(toEmployee))
-  const ids = employeeRows.map((e) => e.id)
+  const fl = await loadFloaters(storeId, range)
+  const employees = withFloaters(await attachRoles(employeeRows.map(toEmployee)), fl, excluded)
+  const ids = employees.map((e) => e.id)
   const absRows = ids.length
     ? unwrap(
         await supabase
@@ -115,11 +137,13 @@ export async function buildGenerationInput(
   const rules = relevantRules(ruleRows.map(toRule), employees, { rangeStart: range.start, rangeEnd: range.end })
   return {
     employeeRows,
+    floaters: fl.summaries.filter((f) => employees.some((e) => e.id === f.id)),
     input: {
       employees,
       shifts: shiftRows.map(toShift),
       rules,
-      absences: absRows.map(toAbsence),
+      absences: [...absRows.map(toAbsence), ...fl.absences.filter((a) => employees.some((e) => e.id === a.employeeId))],
+      external: fl.external,
       coverages: covRows.map(toCoverage),
       storeHours: hourRows.map(toStoreHour),
       peaks: peakRows.map(toPeak),
@@ -138,14 +162,21 @@ export interface ValidationSnapshot {
   warnings: Warning[]
 }
 
-function entryToRow(scheduleId: string, e: Entry, emp: EmployeeRow | undefined, nameFallback: string) {
+/** quem é a pessoa na foto da escala (nome, setor e função do cadastro) */
+interface Who {
+  name: string
+  departmentId: string | null
+  jobRoleId: string | null
+}
+
+function entryToRow(scheduleId: string, e: Entry, who: Who) {
   return {
     schedule_id: scheduleId,
     employee_id: e.employeeId,
-    employee_name: emp?.full_name ?? nameFallback,
+    employee_name: who.name,
     // posto do dia (folguista em outra função) ou o do cadastro
-    department_id: e.departmentId ?? emp?.department_id ?? null,
-    job_role_id: e.jobRoleId ?? emp?.job_role_id ?? null,
+    department_id: e.departmentId ?? who.departmentId,
+    job_role_id: e.jobRoleId ?? who.jobRoleId,
     date: e.date,
     kind: e.kind,
     shift_id: e.kind === 'trabalho' ? (e.shiftId ?? null) : null,
@@ -188,7 +219,14 @@ export async function saveGeneratedDraft(
       .select('id')
       .single(),
   )
-  const rows = result.entries.map((e) => entryToRow(schedule.id, e, empById.get(e.employeeId), 'Funcionário'))
+  // folguista de outra loja não tem linha visível em employees: usa os dados que vieram no input
+  const who = (id: string): Who => {
+    const row = empById.get(id)
+    if (row) return { name: row.full_name, departmentId: row.department_id, jobRoleId: row.job_role_id }
+    const emp = input.employees.find((x) => x.id === id)
+    return { name: emp?.name ?? 'Funcionário', departmentId: emp?.departmentId ?? null, jobRoleId: emp?.jobRoleId ?? null }
+  }
+  const rows = result.entries.map((e) => entryToRow(schedule.id, e, who(e.employeeId)))
   try {
     unwrap(await supabase.rpc('replace_schedule_entries', { p_schedule: schedule.id, p_entries: rows }))
   } catch (e) {
@@ -255,8 +293,12 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
   const history = await loadHistory(ids, range.start)
   const snapshotRules = ((schedule.rules_snapshot as { rules?: WorkRule[] } | null)?.rules ?? []) as WorkRule[]
   const snapshots: Map<string, EmployeeSnapshot> = snapshotsOf(entryRows)
-  const homeById = new Map(empRows.map((e) => [e.id, e]))
-  const [withRolesCtx, withRolesStore] = await Promise.all([attachRoles(empRows.map(toEmployee)), attachRoles(storeRows.map(toEmployee))])
+  const fl = await loadFloaters(schedule.store_id, range)
+  const [rolesCtx, rolesStore] = await Promise.all([attachRoles(empRows.map(toEmployee)), attachRoles(storeRows.map(toEmployee))])
+  // na escala: quem está nela (folguista de outra loja vem do contexto); para incluir: equipe + folguistas que cobrem
+  const withRolesCtx = withFloaters(rolesCtx, fl).filter((e) => inSchedule.includes(e.id))
+  const withRolesStore = withFloaters(rolesStore, fl)
+  const homeById = new Map(withRolesCtx.map((e) => [e.id, { department_id: e.departmentId, job_role_id: e.jobRoleId }]))
   const people = await profileNames([schedule.created_by, schedule.approved_by])
   return {
     schedule,
@@ -269,7 +311,8 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
       employees: withRolesCtx,
       shifts: shiftRows.map(toShift),
       rules: snapshotRules,
-      absences: absRows.map(toAbsence),
+      absences: [...absRows.map(toAbsence), ...fl.absences],
+      external: fl.external,
       coverages: covRows.map(toCoverage),
       storeHours: hourRows.map(toStoreHour),
       peaks: (schedule.peaks_snapshot as Peak[] | null) ?? [], // o pico do momento em que foi gerada
@@ -282,11 +325,11 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
 export async function saveEditedDraft(scheduleId: string, entries: Entry[], loaded: LoadedSchedule, validation: ValidationSnapshot) {
   const rows = entries.map((e) => {
     const emp = [...loaded.ctx.employees, ...loaded.storeEmployees].find((x) => x.id === e.employeeId)
-    return {
-      ...entryToRow(scheduleId, e, undefined, loaded.snapshots.get(e.employeeId)?.name ?? emp?.name ?? 'Funcionário'),
-      department_id: e.departmentId ?? emp?.departmentId ?? null,
-      job_role_id: e.jobRoleId ?? emp?.jobRoleId ?? null,
-    }
+    return entryToRow(scheduleId, e, {
+      name: loaded.snapshots.get(e.employeeId)?.name ?? emp?.name ?? 'Funcionário',
+      departmentId: emp?.departmentId ?? null,
+      jobRoleId: emp?.jobRoleId ?? null,
+    })
   })
   // troca atômica: se algo falhar, as entradas anteriores permanecem
   unwrap(await supabase.rpc('replace_schedule_entries', { p_schedule: scheduleId, p_entries: rows }))
