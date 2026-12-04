@@ -225,6 +225,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     history: input.history,
     storeHours: input.storeHours,
     peaks: input.peaks,
+    external: input.external,
   }
 
   const config = checkConfig(input, ctx, rangeStart)
@@ -255,6 +256,9 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
   const absenceOf = (emp: Employee, d: DateStr) => ctx.absences.find((a) => a.employeeId === emp.id && a.startDate <= d && d <= a.endDate)
   const absenceKind = (emp: Employee, d: DateStr) => absenceOf(emp, d)?.kind
   /** dia sem trabalho: ausência (com a observação, ex.: a loja) ou folga */
+  /** trabalho do funcionário em outra loja, por data */
+  const external = new Map((input.external ?? []).filter((e) => e.kind === 'trabalho').map((e) => [`${e.employeeId}|${e.date}`, e]))
+  const externalOn = (emp: Employee, d: DateStr) => external.get(`${emp.id}|${d}`)
   const offEntry = (emp: Employee, date: DateStr): Entry => {
     const a = absenceOf(emp, date)
     return a ? { employeeId: emp.id, date, kind: a.kind, ...(a.note && { note: a.note }) } : { employeeId: emp.id, date, kind: 'folga' }
@@ -264,7 +268,8 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     const weekDays = eachDay(ws, addDays(ws, 6))
     const weekRange: DateRange = { rangeStart: ws, rangeEnd: addDays(ws, 6) }
     const weekCtx: ScheduleContext = { ...ctx, history: [...ctx.history, ...generated] }
-    const allWork = [...weekCtx.history]
+    // o que já aconteceu antes desta semana, nesta e nas outras lojas
+    const allWork = [...weekCtx.history, ...(ctx.external ?? []).filter((e) => e.date < ws)]
 
     const sundaysWorked = new Map<string, number>()
     for (const e of allWork) {
@@ -287,6 +292,29 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     const eveEntry = new Map(allWork.filter((e) => e.date === eve).map((e) => [e.employeeId, e]))
     const lastEntryBefore = (empId: string): Entry | undefined => eveEntry.get(empId)
 
+    // Esta semana não pode fechar, com o trabalho já lançado em outra loja nas semanas seguintes, uma sequência
+    // proibida (domingos, dias seguidos, descanso na virada). Compara com a semana toda de folga: só conta o que piora.
+    const aheadCache = new Map<string, { range: DateRange; base: Set<string> } | null>()
+    const vkey = (v: { code: string; date?: DateStr }) => `${v.code}|${v.date ?? ''}`
+    const ahead = (emp: Employee) => {
+      const hit = aheadCache.get(emp.id)
+      if (hit !== undefined) return hit
+      const rule = selectRule(ctx.rules, ws, emp.ruleId) as WorkRule
+      const weeks = Math.max(1, rule.sundayOffEveryWeeks - 1, Math.ceil(rule.maxConsecutiveDays / 7))
+      const range: DateRange = { rangeStart: addDays(ws, 7), rangeEnd: addDays(ws, 6 + 7 * weeks) }
+      const any = eachDay(range.rangeStart, range.rangeEnd).some((d) => externalOn(emp, d))
+      const r = any
+        ? { range, base: new Set(validateEmployee(weekCtx, emp, weekDays.map((d) => offEntry(emp, d)), range).map(vkey)) }
+        : null
+      aheadCache.set(emp.id, r)
+      return r
+    }
+    const validWeek = (emp: Employee, entries: Entry[]): boolean => {
+      if (validateEmployee(weekCtx, emp, entries, weekRange).length > 0) return false
+      const a = ahead(emp)
+      return !a || validateEmployee(weekCtx, emp, entries, a.range).every((v) => a.base.has(vkey(v)))
+    }
+
     /** Monta a semana do funcionário para um padrão de dias trabalhados. */
     /** falta por dia → turno que este funcionário pode suprir (calculada uma vez por best()) */
     const needIndex = (emp: Employee, deficits: Deficit[]) => {
@@ -305,7 +333,11 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const shifts = usableShifts(emp, ctx.shifts, rule)
       const cap = Math.min(emp.weeklyMinutes, rule.weeklyMaxMinutes)
       const out: Entry[] = []
-      let minutes = 0
+      // horas já feitas em outra loja nesta semana
+      let minutes = weekDays.reduce((sum, d) => {
+        const x = externalOn(emp, d)
+        return x?.start !== undefined && x.end !== undefined ? sum + x.end - x.start - (x.breakMinutes ?? 0) : sum
+      }, 0)
       let prev = lastEntryBefore(emp.id)
       for (let i = 0; i < 7; i++) {
         const date = weekDays[i] as DateStr
@@ -321,6 +353,11 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
             .filter((s) => minutes + s.netMinutes <= cap)
             .filter((s) => shiftFits(i, s))
             .filter((s) => prevEnd === undefined || s.start + 1440 - prevEnd >= rule.minRestBetweenShiftsMinutes)
+            // descanso até a jornada do dia seguinte em outra loja
+            .filter((s) => {
+              const next = externalOn(emp, addDays(date, 1))
+              return next?.start === undefined || next.start + 1440 - s.end >= rule.minRestBetweenShiftsMinutes
+            })
             .sort(
               (a, b) =>
                 needAt(b.id) - needAt(a.id) ||
@@ -335,8 +372,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
           prev = workEntry(emp, date, chosen)
           out.push(prev)
         } else {
-          prev = offEntry(emp, date)
-          out.push(prev)
+          const off = offEntry(emp, date)
+          out.push(off)
+          // num dia em outra loja, o descanso do dia seguinte conta a partir daquela jornada
+          prev = externalOn(emp, date) ?? off
         }
       }
       return out
@@ -349,10 +388,12 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const rule = selectRule(ctx.rules, ws, emp.ruleId) as WorkRule
       const avail = weekDays
         .map((d, i) => ({ d, i }))
-        .filter(({ d, i }) => !absenceKind(emp, d) && !emp.fixedDaysOff.includes(i))
+        .filter(({ d, i }) => !absenceKind(emp, d) && !emp.fixedDaysOff.includes(i) && !externalOn(emp, d))
         .map(({ i }) => i)
+      // dias já trabalhados em outra loja saem do limite da semana
+      const elsewhere = weekDays.filter((d) => externalOn(emp, d)).length
       const out: number[][] = []
-      for (let k = Math.min(rule.workDays, avail.length); k >= 0; k--) out.push(...combinations(avail, k))
+      for (let k = Math.min(Math.max(0, rule.workDays - elsewhere), avail.length); k >= 0; k--) out.push(...combinations(avail, k))
       patternCache.set(emp.id, out)
       return out
     }
@@ -451,7 +492,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       for (const size of [...bySize.keys()].sort((a, b) => b - a)) {
         const ranked = (bySize.get(size) ?? []).sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
         for (const cand of ranked) {
-          if (validateEmployee(weekCtx, emp, cand.entries, weekRange).length === 0) {
+          if (validWeek(emp, cand.entries)) {
             return { entries: cand.entries, score: cand.score }
           }
         }
@@ -655,7 +696,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
         for (const pattern of patternsFor(x).filter((q) => q.includes(6))) {
           if (budget-- <= 0) break search
           const entries = buildWeek(x, pattern, index, peaks)
-          if (!entries || validateEmployee(weekCtx, x, entries, weekRange).length > 0) continue
+          if (!entries || !validWeek(x, entries)) continue
           for (const e of team) current.delete(e.id)
           current.set(x.id, { entries, score: 0 })
           for (const e of team) if (e.id !== x.id) current.set(e.id, best(e, othersOf(e.id)))

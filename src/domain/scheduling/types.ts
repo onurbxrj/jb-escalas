@@ -160,6 +160,8 @@ export interface ScheduleContext {
   storeHours?: StoreHour[]
   /** Dias e horários de pico; ausente = nenhum. */
   peaks?: Peak[]
+  /** Trabalho já lançado em OUTRAS lojas (folguista), só leitura: conta na semana, no descanso e nos dias seguidos. */
+  external?: Entry[]
   /** Entradas anteriores ao período (histórico aprovado), usadas só como contexto. */
   history: Entry[]
 }

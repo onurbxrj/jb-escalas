@@ -95,6 +95,34 @@ describe('auditoria do motor — solução plantada (existe escala com cobertura
   })
 })
 
+describe('auditoria do motor — trabalho em outra loja (folguista)', () => {
+  it('somando as lojas: nenhuma regra violada, nunca no mesmo dia, cobertura coerente', () => {
+    const R = rng(7272)
+    const failures: string[] = []
+    let worst = 0
+    for (let i = 0; i < 100; i++) {
+      const s = randomScenario(R, i)
+      const shifts = s.input.shifts
+      const external = s.input.employees.filter(() => R.chance(0.4)).flatMap((e) =>
+        days(s.input.periodStart, s.input.periodEnd).filter(() => R.chance(0.25)).map((date) => {
+          const sh = R.pick(shifts)
+          return { employeeId: e.id, date, kind: 'trabalho' as const, shiftId: 'outra', start: sh.start, end: sh.end, breakMinutes: sh.breakMinutes }
+        }),
+      )
+      // o trabalho da outra loja precisa ser válido por si só (com todos de folga aqui); o contrário é dado de entrada ruim
+      const allOff = s.input.employees.flatMap((e) => days(s.input.periodStart, s.input.periodEnd).map((date) => ({ employeeId: e.id, date, kind: 'folga' as const })))
+      const bad = new Set(oracleViolations({ ...s.input, external }, allOff, s.input.periodStart, s.input.periodEnd, s.rule).map((v) => v.split(' ')[0]))
+      const input = { ...s.input, external: external.filter((x) => !bad.has(x.employeeId)) }
+      const { ms, problems } = checkInvariants(input, s.rule)
+      worst = Math.max(worst, ms)
+      if (problems.length) failures.push(`${s.label} ext=${input.external.length}: ${problems.slice(0, 3).join(' | ')}`)
+    }
+    log(`outra loja aleatórios: pior tempo ${worst.toFixed(0)} ms`)
+    failures.forEach((f) => log('  FALHA ' + f))
+    expect(failures).toEqual([])
+  })
+})
+
 describe('auditoria do motor — horários de pico', () => {
   it('aleatórios: nenhuma regra violada, falta de pico e status coerentes', () => {
     const R = rng(5150)

@@ -138,10 +138,17 @@ export function validateEmployee(
   const absences = ctx.absences.filter((a) => a.employeeId === emp.id)
   const absenceOn = (d: DateStr) => absences.find((a) => a.startDate <= d && d <= a.endDate)
   const absent = (d: DateStr) => !!absenceOn(d)
-  const isWork = (d: DateStr) => byDate.get(d)?.kind === 'trabalho'
+  // trabalho já lançado em OUTRA loja (folguista): entra na conta da semana, do descanso e dos dias seguidos,
+  // mas não é validado nem conta na cobertura desta escala
+  const extByDate = new Map<DateStr, Entry>()
+  for (const x of ctx.external ?? []) if (x.employeeId === emp.id && x.kind === 'trabalho') extByDate.set(x.date, x)
+  const ownWork = (d: DateStr) => byDate.get(d)?.kind === 'trabalho'
+  const isWork = (d: DateStr) => ownWork(d) || extByDate.has(d)
   const eff = (d: DateStr) => {
     const e = byDate.get(d)
-    return e && e.kind === 'trabalho' ? effective(e, shiftById) : undefined
+    if (e && e.kind === 'trabalho') return effective(e, shiftById)
+    const x = extByDate.get(d)
+    return x ? effective(x, shiftById) : undefined
   }
   let noRuleReported = false
   const ruleAt = (d: DateStr) => {
@@ -215,7 +222,7 @@ export function validateEmployee(
   }
 
   // Dias consecutivos (inclui histórico)
-  const histDates = [...byDate.keys()].sort()
+  const histDates = [...byDate.keys(), ...extByDate.keys()].sort()
   const first = histDates[0]
   if (first) {
     let run = 0
@@ -241,7 +248,8 @@ export function validateEmployee(
   for (const d of eachDay(range.rangeStart, range.rangeEnd)) {
     const today = eff(d)
     const prev = eff(addDays(d, -1))
-    if (!today || !prev || !isWork(d)) continue
+    // basta um dos dois dias ser desta escala (o outro pode ser da outra loja)
+    if (!today || !prev || !isWork(d) || !(ownWork(d) || ownWork(addDays(d, -1)))) continue
     const rule = selectRule(ctx.rules, d, emp.ruleId)
     if (!rule) continue
     const rest = today.start + DAY_MIN - prev.end

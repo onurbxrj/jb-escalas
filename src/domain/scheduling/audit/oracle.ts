@@ -35,8 +35,12 @@ export function oracleViolations(input: GenerationInput, entries: Entry[], range
     for (const d of range) if (!byDate.has(d)) v.push(`${emp.id} sem entrada em ${d}`)
 
     const hist = new Map(input.history.filter((h) => h.employeeId === emp.id).map((h) => [h.date, h]))
-    const at = (d: string) => byDate.get(d) ?? hist.get(d)
+    const ext = new Map((input.external ?? []).filter((h) => h.employeeId === emp.id && h.kind === 'trabalho').map((h) => [h.date, h]))
+    const own = (d: string) => byDate.get(d) ?? hist.get(d)
+    // trabalho em outra loja conta como trabalhado (semana, descanso, dias seguidos, domingos)
+    const at = (d: string) => (own(d)?.kind === 'trabalho' ? own(d) : (ext.get(d) ?? own(d)))
     const works = (d: string) => at(d)?.kind === 'trabalho'
+    for (const d of range) if (byDate.get(d)?.kind === 'trabalho' && ext.has(d)) v.push(`${emp.id} trabalha aqui e em outra loja em ${d}`)
     const absenceOn = (d: string) =>
       input.absences.find((a) => a.employeeId === emp.id && a.startDate <= d && d <= a.endDate)
 
