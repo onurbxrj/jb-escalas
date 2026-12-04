@@ -54,12 +54,15 @@ function entryIndex(entries: Entry[]) {
 }
 
 /** Texto e tipo de célula para um dia. */
-function dayCell(e: Entry | undefined, o: ExportOptions): DocCell {
+function dayCell(e: Entry | undefined, o: ExportOptions, roles?: Record<string, string>): DocCell {
   if (!e) return { text: '', kind: 'empty', align: 'center' }
   switch (e.kind) {
     case 'trabalho': {
       const time = e.start !== undefined && e.end !== undefined ? `${formatHHMM(e.start)}–${formatHHMM(e.end)}` : 'Trabalho'
-      const sub = o.showBreaks && (e.breakMinutes ?? 0) > 0 ? `Int. ${fmtBreak(e.breakMinutes ?? 0)}` : undefined
+      // função do dia (folguista em outra função); a pessoa continua no grupo do cadastro
+      const post = e.jobRoleId ? (roles?.[e.jobRoleId] ?? 'Outra função') : undefined
+      const brk = o.showBreaks && (e.breakMinutes ?? 0) > 0 ? `Int. ${fmtBreak(e.breakMinutes ?? 0)}` : undefined
+      const sub = [post, brk].filter(Boolean).join(' · ') || undefined
       return { text: time, sub, kind: 'work', align: 'center' }
     }
     case 'folga':
@@ -138,7 +141,7 @@ function weekly(ds: ExportDataset, o: ExportOptions, f: Filtered): DocSection[] 
     if (o.showTotals) head.push({ text: 'Horas', bold: true, align: 'center' })
     const span = head.length
     const body = groupedRows(f.employees, o.groupByDept, span, (emp) => {
-      const row: DocCell[] = [{ text: emp.name, sub: emp.role, align: 'left' }, ...wdays.map((d) => dayCell(idx(emp.id, d), o))]
+      const row: DocCell[] = [{ text: emp.name, sub: emp.role, align: 'left' }, ...wdays.map((d) => dayCell(idx(emp.id, d), o, ds.names.role))]
       if (o.showTotals) row.push({ text: formatDuration(minutesOf(idx, emp.id, wdays)), kind: 'total', align: 'center', bold: true })
       return [row]
     })
@@ -286,7 +289,7 @@ function individual(ds: ExportDataset, o: ExportOptions, f: Filtered): DocSectio
       Array.from({ length: 7 }, (_, k): DocCell => {
         const d = addDays(ws, k)
         if (d < o.from || d > o.to) return { text: '', kind: 'empty', align: 'center' }
-        const c = dayCell(idx(emp.id, d), o)
+        const c = dayCell(idx(emp.id, d), o, ds.names.role)
         return { ...c, sub: [dm(d), c.sub].filter(Boolean).join(' · ') }
       }),
     )

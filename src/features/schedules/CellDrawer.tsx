@@ -48,6 +48,7 @@ export function CellDrawer({
   onMove,
   onRemove,
   onClose,
+  posts = [],
 }: {
   open: boolean
   employeeName: string
@@ -65,6 +66,8 @@ export function CellDrawer({
   /** quando informado, a pessoa pode ser retirada da escala */
   onRemove?: () => void
   onClose: () => void
+  /** postos que a pessoa pode ocupar (o 1º é o do cadastro); com mais de um, aparece "Função no dia" */
+  posts?: { departmentId: string; jobRoleId: string; label: string }[]
 }) {
   const initialKind: Situation = entry.kind === 'trabalho' ? 'trabalho' : entry.kind === 'indisponivel' ? 'indisponivel' : 'folga'
   const [kind, setKind] = useState<Situation>(initialKind)
@@ -77,6 +80,8 @@ export function CellDrawer({
   const [register, setRegister] = useState(true)
   const [other, setOther] = useState('')
   const [toDay, setToDay] = useState('')
+  const initialPost = Math.max(0, posts.findIndex((p) => p.departmentId === entry.departmentId && p.jobRoleId === entry.jobRoleId))
+  const [post, setPost] = useState(String(initialPost))
 
   function pickShift(id: string) {
     setShiftId(id)
@@ -99,11 +104,14 @@ export function CellDrawer({
       const b = Math.floor(Number(brk))
       if (!Number.isFinite(b) || b < 0) return { entry: null, error: 'Informe o intervalo em minutos.' }
       if (e - s - b <= 0) return { entry: null, error: 'O intervalo não pode ser maior que a jornada.' }
-      return { entry: { ...base, kind: 'trabalho', shiftId, start: s, end: e, breakMinutes: b } }
+      // posto do dia só quando não é o do cadastro (índice 0)
+      const chosen = Number(post) > 0 ? posts[Number(post)] : undefined
+      const where = chosen ? { departmentId: chosen.departmentId, jobRoleId: chosen.jobRoleId } : {}
+      return { entry: { ...base, kind: 'trabalho', shiftId, start: s, end: e, breakMinutes: b, ...where } }
     } catch {
       return { entry: null, error: 'Informe horários válidos.' }
     }
-  }, [kind, start, end, brk, shiftId, note, entry.employeeId, date])
+  }, [kind, start, end, brk, shiftId, note, entry.employeeId, date, post, posts])
 
   const impact = useMemo(() => (built.entry ? preview(built.entry) : null), [built.entry, preview])
   const changed = !!impact && (impact.hoursBefore !== impact.hoursAfter || impact.weekOffBefore !== impact.weekOffAfter || impact.coverageBefore.assigned !== impact.coverageAfter.assigned || impact.newConflicts.length > 0 || impact.resolvedConflicts.length > 0)
@@ -154,6 +162,20 @@ export function CellDrawer({
               </Select>
             )}
           </Field>
+          {posts.length > 1 && (
+            <Field label="Função no dia" hint="O folguista pode cobrir outra função neste dia.">
+              {(id) => (
+                <Select id={id} value={post} onChange={(e) => setPost(e.target.value)}>
+                  {posts.map((p, i) => (
+                    <option key={`${p.departmentId}|${p.jobRoleId}`} value={String(i)}>
+                      {p.label}
+                      {i === 0 ? ' (cadastro)' : ''}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
           <div className="grid grid-cols-3 gap-2">
             <Field label="Entrada">{(id) => <Input id={id} type="time" value={start} onChange={(e) => setStart(e.target.value)} />}</Field>
             <Field label="Saída">{(id) => <Input id={id} type="time" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>

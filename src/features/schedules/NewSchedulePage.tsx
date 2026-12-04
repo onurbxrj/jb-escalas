@@ -390,6 +390,7 @@ export function NewSchedulePage() {
                 today={today}
                 holidays={new Map((holidaysQ.data ?? []).filter((h) => h.store_id === null || h.store_id === storeId).map((h) => [h.holiday_date, h.name]))}
                 deptName={dept}
+                roleName={roleName}
                 storeName={stores.find((s) => s.id === storeId)?.name}
                 dirtyKeys={dirtyKeys}
                 actions={

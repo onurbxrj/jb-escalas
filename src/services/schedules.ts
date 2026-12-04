@@ -18,7 +18,7 @@ import type { DateRange } from '@/domain/validation/validateSchedule'
 import { supabase } from '@/lib/supabase'
 import { listPeaks, listStoreHours, unwrap } from './db'
 import type { EmployeeRow, ScheduleRow } from './db'
-import { toAbsence, toCoverage, toEmployee, toEntry, toPeak, toRule, toShift, toStoreHour } from './mappers'
+import { snapshotsOf, toAbsence, toCoverage, toEmployee, toEntry, toPeak, toRule, toShift, toStoreHour } from './mappers'
 
 export const HISTORY_DAYS = 21
 
@@ -54,7 +54,18 @@ async function loadHistory(employeeIds: string[], rangeStart: DateStr): Promise<
   )
   return rows
     .filter((r) => r.date >= r.schedules.period_start && r.date <= r.schedules.period_end)
-    .map(toEntry)
+    .map((r) => toEntry(r))
+}
+
+/** Acrescenta os pares setor + função extras (folguista) de cada funcionário. */
+async function attachRoles(employees: Employee[]): Promise<Employee[]> {
+  if (employees.length === 0) return employees
+  const rows = unwrap(await supabase.from('employee_extra_roles').select('employee_id, department_id, job_role_id').in('employee_id', employees.map((e) => e.id)))
+  if (rows.length === 0) return employees
+  return employees.map((e) => {
+    const roles = rows.filter((r) => r.employee_id === e.id).map((r) => ({ departmentId: r.department_id, jobRoleId: r.job_role_id }))
+    return roles.length ? { ...e, roles } : e
+  })
 }
 
 /** Regras que valem no intervalo e se aplicam à equipe (padrão + próprias dos funcionários). */
@@ -88,7 +99,7 @@ export async function buildGenerationInput(
   ])
   const excluded = new Set(opts.excludeEmployeeIds ?? [])
   const employeeRows = empRows.filter((e) => !excluded.has(e.id))
-  const employees = employeeRows.map(toEmployee)
+  const employees = await attachRoles(employeeRows.map(toEmployee))
   const ids = employeeRows.map((e) => e.id)
   const absRows = ids.length
     ? unwrap(
@@ -132,8 +143,9 @@ function entryToRow(scheduleId: string, e: Entry, emp: EmployeeRow | undefined, 
     schedule_id: scheduleId,
     employee_id: e.employeeId,
     employee_name: emp?.full_name ?? nameFallback,
-    department_id: emp?.department_id ?? null,
-    job_role_id: emp?.job_role_id ?? null,
+    // posto do dia (folguista em outra função) ou o do cadastro
+    department_id: e.departmentId ?? emp?.department_id ?? null,
+    job_role_id: e.jobRoleId ?? emp?.job_role_id ?? null,
     date: e.date,
     kind: e.kind,
     shift_id: e.kind === 'trabalho' ? (e.shiftId ?? null) : null,
@@ -242,19 +254,19 @@ export async function loadSchedule(id: string): Promise<LoadedSchedule> {
     : []
   const history = await loadHistory(ids, range.start)
   const snapshotRules = ((schedule.rules_snapshot as { rules?: WorkRule[] } | null)?.rules ?? []) as WorkRule[]
-  const snapshots = new Map<string, EmployeeSnapshot>(
-    entryRows.map((e) => [e.employee_id, { name: e.employee_name, departmentId: e.department_id, jobRoleId: e.job_role_id }]),
-  )
+  const snapshots: Map<string, EmployeeSnapshot> = snapshotsOf(entryRows)
+  const homeById = new Map(empRows.map((e) => [e.id, e]))
+  const [withRolesCtx, withRolesStore] = await Promise.all([attachRoles(empRows.map(toEmployee)), attachRoles(storeRows.map(toEmployee))])
   const people = await profileNames([schedule.created_by, schedule.approved_by])
   return {
     schedule,
-    entries: entryRows.map(toEntry),
+    entries: entryRows.map((r) => toEntry(r, homeById.get(r.employee_id))),
     snapshots,
     people,
     range: { rangeStart: range.start, rangeEnd: range.end },
-    storeEmployees: storeRows.map(toEmployee),
+    storeEmployees: withRolesStore,
     ctx: {
-      employees: empRows.map(toEmployee),
+      employees: withRolesCtx,
       shifts: shiftRows.map(toShift),
       rules: snapshotRules,
       absences: absRows.map(toAbsence),
@@ -272,8 +284,8 @@ export async function saveEditedDraft(scheduleId: string, entries: Entry[], load
     const emp = [...loaded.ctx.employees, ...loaded.storeEmployees].find((x) => x.id === e.employeeId)
     return {
       ...entryToRow(scheduleId, e, undefined, loaded.snapshots.get(e.employeeId)?.name ?? emp?.name ?? 'Funcionário'),
-      department_id: emp?.departmentId ?? null,
-      job_role_id: emp?.jobRoleId ?? null,
+      department_id: e.departmentId ?? emp?.departmentId ?? null,
+      job_role_id: e.jobRoleId ?? emp?.jobRoleId ?? null,
     }
   })
   // troca atômica: se algo falhar, as entradas anteriores permanecem

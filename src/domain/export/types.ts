@@ -29,7 +29,7 @@ export interface ExportDataset {
   warnings: Warning[]
   holidays: { date: DateStr; name: string }[]
   /** nomes para exibição */
-  names: { department: Record<string, string>; shift: Record<string, string> }
+  names: { department: Record<string, string>; shift: Record<string, string>; /** função (para a função do dia do folguista) */ role?: Record<string, string> }
 }
 
 export interface ExportOptions {

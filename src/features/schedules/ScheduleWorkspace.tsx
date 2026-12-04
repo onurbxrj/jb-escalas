@@ -8,6 +8,7 @@ import { computeImpact, coverageSummary } from '@/domain/scheduling/insights'
 import { formatDuration } from '@/domain/calculations/time'
 import { isMovable, paintCell, swapCells } from '@/domain/scheduling/manual'
 import type { CellRef } from '@/domain/scheduling/manual'
+import { postsOf } from '@/domain/scheduling/posts'
 import type { Entry, ScheduleContext } from '@/domain/scheduling/types'
 import type { ValidationResult } from '@/domain/validation/validateSchedule'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
@@ -33,6 +34,8 @@ export interface WorkspaceProps {
   today: DateStr
   holidays: Map<DateStr, string>
   deptName: (id: string) => string
+  /** nome da função (para mostrar a função do dia do folguista) */
+  roleName?: (id: string) => string
   storeName?: string
   /** quando informado, a loja vira um seletor (troca para a escala vigente da loja escolhida) */
   storeSelect?: { value: string; options: { id: string; name: string }[]; onChange: (id: string) => void }
@@ -77,6 +80,16 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
   const last = days[days.length - 1] as DateStr
 
   const shiftNames = useMemo(() => new Map(p.ctx.shifts.map((s) => [s.id, s.name])), [p.ctx.shifts])
+  const { deptName, roleName } = p
+  const postLabel = useCallback(
+    (e: Entry) => (e.departmentId && e.jobRoleId ? `${roleName?.(e.jobRoleId) ?? 'Outra função'} · ${deptName(e.departmentId)}` : undefined),
+    [deptName, roleName],
+  )
+  const selectedPosts = useMemo(() => {
+    const emp = selected ? p.ctx.employees.find((e) => e.id === selected.employeeId) : undefined
+    if (!emp || !emp.roles?.length) return []
+    return postsOf(emp).map((x) => ({ ...x, label: `${roleName?.(x.jobRoleId) ?? 'Função'} · ${deptName(x.departmentId)}` }))
+  }, [selected, p.ctx.employees, deptName, roleName])
   const shiftLegend = useMemo(() => {
     const used = new Set(p.entries.map((e) => e.shiftId))
     return [...p.ctx.shifts].sort((a, b) => a.start - b.start || a.name.localeCompare(b.name, 'pt-BR')).map((s, i) => ({ id: s.id, name: s.name, bar: SHIFT_BAR[i % SHIFT_BAR.length] as string, used: used.has(s.id) }))
@@ -194,7 +207,7 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
       </div>
 
       {byDay ? (
-        <DayList employees={filtered} entries={p.entries} days={days} day={day} onDay={setPhoneDay} conflicts={p.validation.conflicts} holidays={p.holidays} today={p.today} deficitByDate={deficitByDate} peakByDate={peakByDate} shiftNames={shiftNames} shiftBars={shiftBars} dirtyKeys={p.dirtyKeys} onCell={p.edit ? onCell : undefined} />
+        <DayList employees={filtered} entries={p.entries} days={days} day={day} onDay={setPhoneDay} conflicts={p.validation.conflicts} holidays={p.holidays} today={p.today} deficitByDate={deficitByDate} peakByDate={peakByDate} shiftNames={shiftNames} shiftBars={shiftBars} dirtyKeys={p.dirtyKeys} onCell={p.edit ? onCell : undefined} postLabel={postLabel} />
       ) : (
       <ScheduleGrid
         employees={filtered}
@@ -211,6 +224,7 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
         collapsed={collapsed}
         onToggleDept={toggleDept}
         shiftNames={shiftNames}
+        postLabel={postLabel}
         shiftBars={shiftBars}
         onCell={p.edit ? onCell : undefined}
         onMove={p.edit ? move : undefined}
@@ -238,6 +252,7 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
           date={selected.date}
           entry={selectedEntry}
           shifts={p.ctx.shifts}
+          posts={selectedPosts}
           others={p.employees.filter((e) => e.id !== selected.employeeId && ['trabalho', 'folga'].includes(p.entries.find((x) => x.employeeId === e.id && x.date === selected.date)?.kind ?? ''))}
           preview={preview}
           onApply={(e, o) => { p.edit?.onApply(e, o); setSelected(null) }}
