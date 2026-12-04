@@ -463,6 +463,26 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
       must(await w.admin.rpc('set_floater', { p_employee: floater, p_stores: [], p_fixed: [], p_roles: [] }), 'limpar')
     })
 
+    it('aprovação: folguista em duas lojas só conflita se trabalhar nas duas no mesmo dia', async () => {
+      const A = await newStore(w.admin)
+      const B = await newStore(w.admin)
+      const C = await newStore(w.admin)
+      const fl = await newEmployee(w.admin, A.store.id, A.shift.id, 'Folguista Aprovação')
+      must(await w.admin.rpc('set_floater', { p_employee: fl, p_stores: [B.store.id, C.store.id], p_fixed: [], p_roles: [] }), 'configurar')
+      const approved = async (st: { store: { id: string }; shift: { id: string } }, days: [string, string][]) => {
+        const sch = must(await w.admin.from('schedules').insert({ store_id: st.store.id, ...PERIOD, version: 1, rules_snapshot: RULES_OK as never }).select('id').single(), 'escala') as { id: string }
+        const rows = days.map(([date, kind]) => ({ schedule_id: sch.id, employee_id: fl, employee_name: 'F', date, kind, ...(kind === 'trabalho' ? { shift_id: st.shift.id, start_minutes: 420, end_minutes: 984, break_minutes: 60 } : {}) }))
+        must(await w.admin.from('schedule_entries').insert(rows), 'entradas')
+        must(await w.admin.from('schedules').update({ validated_at: new Date().toISOString() }).eq('id', sch.id).select('id'), 'validar')
+        return w.admin.rpc('approve_schedule', { p_id: sch.id })
+      }
+      expect((await approved(B, [['2026-01-05', 'trabalho'], ['2026-01-06', 'folga']])).error).toBeNull()
+      // origem: "Em outra loja" na segunda e trabalho na terça → sem conflito
+      expect((await approved(A, [['2026-01-05', 'outra_loja'], ['2026-01-06', 'trabalho']])).error).toBeNull()
+      // outra loja coberta com trabalho na mesma segunda → conflito
+      expect((await approved(C, [['2026-01-05', 'trabalho']])).error?.message).toMatch(/conflita/)
+    })
+
     it('gerar e salvar a loja coberta (como o gestor dela) grava o folguista só no dia usado', async () => {
       const [b, floater] = [await bangu(), w.empIds[0] as string]
       must(await w.admin.rpc('set_floater', { p_employee: floater, p_stores: [b], p_fixed: [{ weekday: 1, store_id: b }], p_roles: [] }), 'configurar')

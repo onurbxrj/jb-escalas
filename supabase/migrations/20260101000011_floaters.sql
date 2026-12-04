@@ -191,3 +191,102 @@ begin
   update public.schedules set validated_at = null, updated_at = now() where id = sch.id and validated_at is not null;
   return case when tg_op = 'DELETE' then old else new end;
 end $$;
+
+-- aprovação: o folguista aparece nas escalas de mais de uma loja (trabalho, folga ou "Em outra loja").
+-- Na mesma loja, qualquer sobreposição continua sendo conflito (duas versões aprovadas do mesmo período);
+-- entre lojas, só há conflito se a pessoa TRABALHA nas duas no mesmo dia. (versão de 20260101000005 + essa regra)
+create or replace function public.approve_schedule(p_id uuid, p_justification text default null)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  s public.schedules;
+  parent public.schedules;
+  pending_rules int;
+  server_violations int;
+begin
+  if not public.is_admin() then
+    raise exception 'Somente administradores podem aprovar escalas.';
+  end if;
+
+  select * into s from public.schedules where id = p_id;
+  if not found then raise exception 'Escala não encontrada.'; end if;
+  perform pg_advisory_xact_lock(hashtext(s.store_id::text));
+  select * into s from public.schedules where id = p_id for update;
+
+  if s.status not in ('rascunho', 'em_revisao') then
+    raise exception 'Somente rascunhos ou escalas em revisão podem ser aprovados.';
+  end if;
+  if s.validated_at is null then
+    raise exception 'A escala precisa ser validada antes da aprovação (validação pendente).';
+  end if;
+  if s.hard_violation_count > 0 then
+    raise exception 'A escala possui % violação(ões) obrigatória(s) e não pode ser aprovada.', s.hard_violation_count;
+  end if;
+  if s.rules_snapshot is null or jsonb_typeof(s.rules_snapshot -> 'rules') <> 'array'
+     or jsonb_array_length(s.rules_snapshot -> 'rules') = 0 then
+    raise exception 'A escala não possui o registro das regras aplicadas.';
+  end if;
+  select count(*) into pending_rules
+    from jsonb_array_elements(s.rules_snapshot -> 'rules') r
+    where coalesce((r ->> 'rhValidated')::boolean, false) = false;
+  if pending_rules > 0 then
+    raise exception 'Há regras trabalhistas não validadas pelo RH; a aprovação oficial está bloqueada.';
+  end if;
+  -- o snapshot gravado pelo cliente precisa corresponder às regras cadastradas e validadas hoje
+  if exists (
+    select 1
+    from jsonb_array_elements(s.rules_snapshot -> 'rules') x
+    left join public.work_rules w on w.id::text = x ->> 'id'
+    where w.id is null or not w.rh_validated or not w.active
+       or w.weekly_max_minutes is distinct from (x ->> 'weeklyMaxMinutes')::int
+       or w.daily_max_minutes is distinct from (x ->> 'dailyMaxMinutes')::int
+       or w.work_days is distinct from (x ->> 'workDays')::int
+       or w.max_consecutive_days is distinct from (x ->> 'maxConsecutiveDays')::int
+       or w.min_break_minutes is distinct from (x ->> 'minBreakMinutes')::int
+       or w.min_rest_minutes is distinct from (x ->> 'minRestBetweenShiftsMinutes')::int
+       or w.sunday_off_every_weeks is distinct from (x ->> 'sundayOffEveryWeeks')::int
+  ) then
+    raise exception 'As regras registradas na escala não conferem com as regras cadastradas e validadas pelo RH. Gere a escala novamente.';
+  end if;
+  server_violations := public.schedule_hard_violations(p_id);
+  if server_violations > 0 then
+    raise exception 'A verificação do servidor encontrou % violação(ões) obrigatória(s) (funcionário inativo, ausência, folga fixa, jornada ou dias da semana). Valide e corrija a escala.', server_violations;
+  end if;
+  if s.deficit_count > 0 then
+    if p_justification is null or length(trim(p_justification)) < 10 then
+      raise exception 'Há déficit operacional: informe uma justificativa (mínimo de 10 caracteres) para aprovar.';
+    end if;
+  end if;
+
+  if s.parent_id is not null then
+    select * into parent from public.schedules where id = s.parent_id for update;
+    if found and parent.status = 'aprovada' then
+      update public.schedules set status = 'substituida' where id = parent.id;
+    end if;
+  end if;
+
+  if exists (
+    select 1
+    from public.schedule_entries a
+    join public.schedules sa on sa.id = a.schedule_id
+    join public.schedule_entries b on b.employee_id = a.employee_id and b.date = a.date
+    join public.schedules sb on sb.id = b.schedule_id
+    where a.schedule_id = p_id
+      and sb.status = 'aprovada' and sb.id <> p_id
+      and a.date between sa.period_start and sa.period_end
+      and b.date between sb.period_start and sb.period_end
+      and (sa.store_id = sb.store_id or (a.kind = 'trabalho' and b.kind = 'trabalho'))
+  ) then
+    raise exception 'Já existe escala aprovada que conflita com este período para os mesmos funcionários.';
+  end if;
+
+  perform set_config('app.approving', 'on', true);
+  update public.schedules
+     set status = 'aprovada',
+         approved_by = auth.uid(),
+         approved_at = now(),
+         deficit_accepted = (s.deficit_count > 0),
+         justification = coalesce(nullif(trim(p_justification), ''), justification)
+   where id = p_id;
+  perform set_config('app.approving', 'off', true);
+end $$;

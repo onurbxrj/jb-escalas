@@ -41,8 +41,17 @@ Cobertura → equilíbrio de folgas → equilíbrio de domingos (por setor: sem 
 ## Escala manual e movimentação
 Escala pode começar em branco (folga em todos os dias, ausências cadastradas mantidas) e segue a mesma validação e aprovação das geradas. Mover, trocar e pincel nunca alteram férias, afastamento ou indisponibilidade. Operações manuais podem criar conflito: ele aparece e bloqueia a aprovação. Em rascunho ou revisão, funcionários ativos da loja podem ser incluídos (se a regra deles fizer parte da escala) ou retirados (a última pessoa não sai).
 
+## Folguista entre lojas
+- O **administrador** marca, no cadastro, as lojas que a pessoa cobre, os **dias fixos** (por dia da semana: livre, a origem ou uma loja coberta) e as **funções extras** (pares setor + função, ex.: Açougue/Balconista), que valem em todas as lojas.
+- A pessoa continua sendo da **loja de origem**. Cada loja gera a própria escala:
+  - **dia fixo** é sempre escalado; se uma regra impedir, aparece o aviso `FOLGUISTA_FIXO` (nada é afrouxado);
+  - **loja coberta**: dia livre só é usado onde falta gente (cobertura ou pico);
+  - **origem**: completa a jornada só quando todas as lojas cobertas já têm escala na semana; antes disso, os dias livres ficam reservados (aviso `FOLGUISTA_RESERVADO`). Ordem sugerida: lojas cobertas primeiro, origem por último.
+- Dias, horas, descanso entre jornadas, dias seguidos e domingos são **somados entre as lojas** (motor e validador). Nos dias em outra loja a escala mostra **"Em outra loja"** com o nome da loja.
+- Em cada dia, um único posto: o gerador escolhe o par (setor + função) e o turno de maior falta, com desempate no par do cadastro. A célula mostra a função do dia; a pessoa continua no grupo do setor do cadastro. Posto fora dos pares da pessoa é violação `FUNCAO_NAO_HABILITADA`.
+
 ## Aprovação
-Bloqueada com violação obrigatória, regra não validada pelo RH ou escala sem validação. Déficit operacional exige admin + justificativa. Escala aprovada é imutável; edição cria nova versão (rascunho); a anterior vira `substituida` na aprovação da nova. Sem duas aprovadas conflitantes (mesmo funcionário e data).
+Bloqueada com violação obrigatória, regra não validada pelo RH ou escala sem validação. Déficit operacional exige admin + justificativa. Escala aprovada é imutável; edição cria nova versão (rascunho); a anterior vira `substituida` na aprovação da nova. Sem duas aprovadas conflitantes: na mesma loja, mesmo funcionário e data; entre lojas (folguista), mesmo funcionário **trabalhando** na mesma data.
 
 ## Usuários
 Só administrador ativo cria usuários e muda perfis. O sistema nunca fica sem administrador ativo: o último não pode ser rebaixado nem desativado.

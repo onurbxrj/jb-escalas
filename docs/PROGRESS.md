@@ -68,10 +68,13 @@ Visão geral com saudação, semana atual e próxima de cada loja (com Gerar/Abr
 ## Meu perfil (2026-12-02)
 Menu do usuário → Meu perfil: trocar o próprio nome (função `update_my_profile`, migration 10, que não altera perfil nem situação) e a senha (Auth). E-mail só leitura. Verificado: typecheck, lint, `npm test` (195), `test:db` (35), `test:e2e` (17), `test:visual` (13) e `build`.
 
+## Folguista entre lojas (2026-12-04)
+Folguista com loja de origem, lojas cobertas, dias fixos e funções extras (só admin). Cada loja gera a sua escala somando o trabalho das outras lojas; "Em outra loja" na grade e nos documentos; função do dia na célula; assistente mostra os folguistas e a ordem de geração; detalhe da loja lista quem cobre. Verificado: typecheck, lint, `npm test` (230), `test:audit` (9, com cenários de trabalho em outra loja e de folguistas), `test:db` (40), `test:e2e` (18) e `test:visual` (13) e `build`.
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).
-- **Validação parcial no servidor**: descanso entre jornadas, dias consecutivos e rodízio de domingos seguem só no cliente.
+- **Validação parcial no servidor**: descanso entre jornadas, dias consecutivos e rodízio de domingos seguem só no cliente. Entre lojas (folguista), o servidor só barra trabalho no mesmo dia em duas escalas aprovadas; a soma da semana entre lojas é conferida no cliente.
 - **Logotipo**: não há arquivo de logo da empresa; os documentos usam uma marca "JB" desenhada (opção "Incluir logotipo" liga/desliga). Faltam receber o logotipo real.
 - **Impressão em papel**: o PDF foi inspecionado visualmente (rasterizado) e a mídia de impressão do navegador testada, mas o resultado físico em papel/impressora não foi conferido.
 - **Imagem (PNG)**: a pré-visualização e o arquivo foram verificados (assinatura PNG, 2400 px, conteúdo); a legibilidade no WhatsApp real (compressão do aplicativo) não foi testada em celular.
