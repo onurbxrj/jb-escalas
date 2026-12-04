@@ -9,7 +9,7 @@ import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
 import { todayInSaoPaulo } from '@/lib/today'
-import { listEmployees, listUnavailability, setEmployeeStatus } from '@/services/db'
+import { listEmployees, listFloaterIds, listUnavailability, setEmployeeStatus } from '@/services/db'
 import type { EmployeeRow, UnavailabilityRow } from '@/services/db'
 import { AbsencesDialog, KIND_LABEL, ScheduleDialog, TransferDialog } from './EmployeeDialogs'
 import { EmployeeForm } from './EmployeeForm'
@@ -21,7 +21,7 @@ export function EmployeesPage() {
   const toast = useToast()
   const [params, setParams] = useSearchParams()
   const lookups = useLookups()
-  const q = useAsync(async () => ({ employees: await listEmployees(), absences: await listUnavailability() }), [])
+  const q = useAsync(async () => { const [employees, absences, floaters] = await Promise.all([listEmployees(), listUnavailability(), listFloaterIds()]); return { employees, absences, floaters } }, [])
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('ativo')
   const [sort, setSort] = useState<SortKey>('nome')
@@ -130,6 +130,7 @@ export function EmployeesPage() {
                     <tr key={e.id} className="hover:bg-surface">
                       <td className={tableCls.td}>
                         <button type="button" className="text-left font-medium hover:underline" onClick={() => setEditing(e)}>{e.full_name}</button>
+                        {q.data?.floaters.has(e.id) && <> <Badge tone="info">Folguista</Badge></>}
                         {e.registration && <span className="block text-caption text-muted-strong">Matrícula {e.registration}</span>}
                       </td>
                       <td data-label="Loja" className={tableCls.td}>{storeName(e.store_id)}</td>

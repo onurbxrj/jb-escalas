@@ -91,6 +91,11 @@ async function loadFloaters(storeId: string, range: { start: DateStr; end: DateS
   return applyFloaters(data as unknown as FloaterContext, storeId, range)
 }
 
+/** Folguistas que envolvem a loja (desta loja ou que a cobrem), para o detalhe da loja. */
+export async function storeFloaters(storeId: string, weekStart: DateStr): Promise<FloaterSummary[]> {
+  return (await loadFloaters(storeId, { start: weekStart, end: addDays(weekStart, 6) })).summaries
+}
+
 /** Junta os folguistas à equipe: quem é da loja ganha o plano; quem cobre a loja entra (se ativo). */
 function withFloaters(employees: Employee[], fl: FloaterApplied, excluded: Set<string> = new Set()): Employee[] {
   const plan = new Map(fl.employees.map((e) => [e.id, e]))
