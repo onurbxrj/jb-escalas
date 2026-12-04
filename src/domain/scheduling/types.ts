@@ -46,15 +46,42 @@ export interface Employee {
   defaultShiftId: string | null
   ruleId: string | null
   active: boolean
+  /** Folguista: como ele entra na escala DESTA loja. Ausente = funcionário comum. */
+  floater?: FloaterPlan
+  /** Pares setor + função além do cadastro (ex.: Açougue/Balconista). O do cadastro vale sempre. */
+  roles?: Post[]
 }
 
-export type AbsenceKind = 'ferias' | 'afastamento' | 'indisponivel'
+/** Posto: setor + função ocupados num dia. */
+export interface Post {
+  departmentId: string
+  jobRoleId: string
+}
+
+/** Plano do folguista para a loja que está sendo gerada (0=segunda … 6=domingo). */
+export interface FloaterPlan {
+  /** 'origem': loja do cadastro; 'coberta': loja em que ele cobre folgas. */
+  here: 'origem' | 'coberta'
+  /** Dias fixos nesta loja: sempre escalados (salvo regra, que vira aviso). */
+  fixedHere: number[]
+  /** Dias fixos em outra loja: indisponíveis aqui. */
+  fixedElsewhere: number[]
+  /** Só na origem: semanas (segunda) em que todas as lojas cobertas já têm escala; nelas a origem completa a jornada. */
+  completeWeeks: DateStr[]
+  /** Só na origem: lojas cobertas ainda sem escala, por semana (para o aviso). */
+  pendingStores?: Record<DateStr, string[]>
+}
+
+/** 'outra_loja': dia em que o folguista está em outra loja (vem do cadastro, não da gaveta). */
+export type AbsenceKind = 'ferias' | 'afastamento' | 'indisponivel' | 'outra_loja'
 
 export interface Absence {
   employeeId: string
   kind: AbsenceKind
   startDate: DateStr
   endDate: DateStr
+  /** ex.: nome da loja em que a pessoa está */
+  note?: string
 }
 
 export interface Coverage {
@@ -92,7 +119,7 @@ export interface PeakCell {
   assigned: number
 }
 
-export type EntryKind = 'trabalho' | 'folga' | 'ferias' | 'afastamento' | 'indisponivel'
+export type EntryKind = 'trabalho' | 'folga' | 'ferias' | 'afastamento' | 'indisponivel' | 'outra_loja'
 
 export interface Entry {
   employeeId: string
@@ -104,6 +131,9 @@ export interface Entry {
   end?: number
   breakMinutes?: number
   note?: string
+  /** Posto do dia, só quando diferente do cadastro (folguista com funções extras). */
+  departmentId?: string
+  jobRoleId?: string
 }
 
 export type ViolationCode =
@@ -122,6 +152,7 @@ export type ViolationCode =
   | 'DOMINGO'
   | 'FOLGAS_NAO_CONSECUTIVAS'
   | 'SEM_REGRA'
+  | 'FUNCAO_NAO_HABILITADA'
 
 export interface Violation {
   code: ViolationCode
@@ -157,6 +188,8 @@ export interface ScheduleContext {
   storeHours?: StoreHour[]
   /** Dias e horários de pico; ausente = nenhum. */
   peaks?: Peak[]
+  /** Trabalho já lançado em OUTRAS lojas (folguista), só leitura: conta na semana, no descanso e nos dias seguidos. */
+  external?: Entry[]
   /** Entradas anteriores ao período (histórico aprovado), usadas só como contexto. */
   history: Entry[]
 }

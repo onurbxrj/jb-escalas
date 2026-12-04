@@ -18,6 +18,7 @@ const FILL: Partial<Record<CellKind, RGB>> = {
   vacation: [219, 234, 254],
   leave: [237, 233, 254],
   unavailable: [255, 237, 213],
+  away: [204, 251, 241],
   conflict: [254, 226, 226],
   group: [255, 255, 255],
   total: [255, 255, 255],

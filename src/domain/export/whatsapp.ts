@@ -27,6 +27,7 @@ export function buildWhatsAppText(ds: ExportDataset, o: ExportOptions): string {
       else if (e?.kind === 'ferias') what = 'FÉRIAS'
       else if (e?.kind === 'afastamento') what = 'AFASTADO'
       else if (e?.kind === 'indisponivel') what = 'INDISPONÍVEL'
+      else if (e?.kind === 'outra_loja') what = `EM OUTRA LOJA${e.note ? ` (${e.note})` : ''}`
       lines.push(`${label}: ${what}`)
     }
     lines.push('')

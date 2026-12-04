@@ -58,6 +58,7 @@ export function buildExportDataset(i: {
     names: {
       department: Object.fromEntries(i.departments.map((d) => [d.id, d.name])),
       shift: Object.fromEntries(i.shifts.map((x) => [x.id, x.name])),
+      role: Object.fromEntries(i.roles.map((r) => [r.id, r.name])),
     },
   }
 }

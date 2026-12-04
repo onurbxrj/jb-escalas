@@ -1,5 +1,6 @@
 import { WEEKDAY_LABELS, eachDay, weekdayMon0 } from '../calculations/dates'
 import type { DateStr } from '../calculations/dates'
+import { postOf } from '../scheduling/posts'
 import type { Entry, Peak, PeakCell, ScheduleContext, Shift, StoreHour } from '../scheduling/types'
 
 /** Picos que valem na data: os da data específica substituem os recorrentes do mesmo setor. */
@@ -17,14 +18,16 @@ export const coversPeak = (start: number, end: number, p: Pick<Peak, 'start' | '
 /** Atendimento dos picos por data (necessário x de turno durante a janela inteira). */
 export function computePeaks(ctx: ScheduleContext, entries: Entry[], range: { rangeStart: DateStr; rangeEnd: DateStr }): PeakCell[] {
   if (!ctx.peaks || ctx.peaks.length === 0) return []
-  const dept = new Map(ctx.employees.map((e) => [e.id, e.departmentId]))
+  const empById = new Map(ctx.employees.map((e) => [e.id, e]))
   const shifts = new Map(ctx.shifts.map((s) => [s.id, s]))
   const out: PeakCell[] = []
   for (const date of eachDay(range.rangeStart, range.rangeEnd)) {
     for (const p of peaksOn(ctx.peaks, date)) {
       const people = new Set<string>()
       for (const e of entries) {
-        if (e.date !== date || e.kind !== 'trabalho' || dept.get(e.employeeId) !== p.departmentId) continue
+        const emp = empById.get(e.employeeId)
+        // setor do posto do dia (o folguista pode estar em outro setor)
+        if (e.date !== date || e.kind !== 'trabalho' || !emp || postOf(emp, e).departmentId !== p.departmentId) continue
         const s = e.shiftId ? shifts.get(e.shiftId) : undefined
         const start = e.start ?? s?.start
         const end = e.end ?? s?.end

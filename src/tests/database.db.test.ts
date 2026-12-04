@@ -1,5 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { makeRule } from '@/domain/scheduling/fixtures'
+import { generateSchedule } from '@/domain/scheduling/engine'
+import { applyFloaters } from '@/services/floaters'
+import type { FloaterContext } from '@/services/floaters'
+import { toShift } from '@/services/mappers'
 import { anonClient, dbReachable, loginAs, must } from './dbHelpers'
 
 const reachable = await dbReachable()
@@ -408,6 +413,95 @@ describe.skipIf(!reachable)('banco: RLS, aprovação e histórico (Supabase loca
       versionSeq++ // a nova versão usou o próximo número do período
       const copy = must(await w.admin.from('schedules').select('peaks_snapshot').eq('id', rev).single(), 'cópia') as { peaks_snapshot: unknown }
       expect(copy.peaks_snapshot).toEqual([{ minCount: 3 }])
+    })
+  })
+
+  describe('folguista entre lojas', () => {
+    const bangu = async () => (must(await w.admin.from('stores').select('id').eq('code', 'BANGU').single(), 'bangu') as { id: string }).id
+    const balconista = async () => (must(await w.admin.from('job_roles').select('id').eq('name', 'Balconista').single(), 'balconista') as { id: string }).id
+    type Ctx = { floaters: { id: string; full_name: string; phone?: unknown; notes?: unknown; cover_store_ids: string[]; fixed: { weekday: number; store_id: string }[]; roles: { department_id: string; job_role_id: string }[] }[] }
+    const context = async (c: SupabaseClient, store: string) => must(await c.rpc('floater_context', { p_store: store, p_from: '2026-01-05', p_to: '2026-01-11' }), 'contexto') as unknown as Ctx
+
+    it('só administrador configura; dia fixo precisa ser numa loja coberta ou na origem', async () => {
+      const [b, emp, bal] = [await bangu(), w.empIds[0] as string, await balconista()]
+      const denied = await w.manager.rpc('set_floater', { p_employee: emp, p_stores: [b], p_fixed: [], p_roles: [] })
+      expect(denied.error?.message).toMatch(/administradores/)
+      const other = await newStore(w.admin)
+      const bad = await w.admin.rpc('set_floater', { p_employee: emp, p_stores: [b], p_fixed: [{ weekday: 1, store_id: other.store.id }], p_roles: [] })
+      expect(bad.error?.message).toMatch(/dia fixo/i)
+      const home = await w.admin.rpc('set_floater', { p_employee: emp, p_stores: [w.storeId], p_fixed: [], p_roles: [] })
+      expect(home.error?.message).toMatch(/origem/i)
+      const ok = await w.admin.rpc('set_floater', { p_employee: emp, p_stores: [b], p_fixed: [{ weekday: 1, store_id: b }], p_roles: [{ department_id: w.deptId, job_role_id: bal }] })
+      expect(ok.error).toBeNull()
+    })
+
+    it('gestor da loja coberta vê só o necessário do folguista; sai da lista quando a loja deixa de ser coberta', async () => {
+      const [b, emp] = [await bangu(), w.empIds[0] as string]
+      must(await w.admin.rpc('set_floater', { p_employee: emp, p_stores: [b], p_fixed: [{ weekday: 1, store_id: b }], p_roles: [] }), 'configurar')
+      const seen = (await context(w.manager, b)).floaters.find((f) => f.id === emp)
+      expect(seen?.cover_store_ids).toEqual([b])
+      expect(seen?.fixed).toEqual([{ weekday: 1, store_id: b }])
+      expect(seen && ('phone' in seen || 'notes' in seen)).toBe(false)
+      expect((await w.manager.from('employees').select('id').eq('id', emp)).data).toEqual([]) // a tabela continua fechada
+      const strange = await w.manager.rpc('floater_context', { p_store: w.storeId, p_from: '2026-01-05', p_to: '2026-01-11' })
+      expect(strange.error?.message).toMatch(/permissão/)
+      must(await w.admin.rpc('set_floater', { p_employee: emp, p_stores: [], p_fixed: [], p_roles: [] }), 'remover')
+      expect((await context(w.manager, b)).floaters.find((f) => f.id === emp)).toBeUndefined()
+    })
+
+    it('a escala da loja coberta aceita o folguista e recusa quem não a cobre', async () => {
+      const [b, floater, other] = [await bangu(), w.empIds[0] as string, w.empIds[1] as string]
+      must(await w.admin.rpc('set_floater', { p_employee: floater, p_stores: [b], p_fixed: [], p_roles: [] }), 'configurar')
+      const sch = must(await w.admin.from('schedules').insert({ store_id: b, period_start: '2030-03-04', period_end: '2030-03-10', version: 1, rules_snapshot: RULES_OK as never }).select('id').single(), 'escala') as { id: string }
+      const row = (employee_id: string) => ({ schedule_id: sch.id, employee_id, employee_name: 'X', date: '2030-03-04', kind: 'folga' })
+      expect((await w.admin.from('schedule_entries').insert(row(floater))).error).toBeNull()
+      expect((await w.admin.from('schedule_entries').insert(row(other))).error?.message).toMatch(/pertencer à loja/)
+      const away = await w.admin.from('schedule_entries').insert({ ...row(floater), date: '2030-03-05', kind: 'outra_loja', note: 'VK' })
+      expect(away.error).toBeNull()
+      // não deixa escala na loja do gestor (outros testes contam com ela vazia)
+      must(await w.admin.from('schedules').delete().eq('id', sch.id).select('id'), 'apagar escala')
+      must(await w.admin.rpc('set_floater', { p_employee: floater, p_stores: [], p_fixed: [], p_roles: [] }), 'limpar')
+    })
+
+    it('aprovação: folguista em duas lojas só conflita se trabalhar nas duas no mesmo dia', async () => {
+      const A = await newStore(w.admin)
+      const B = await newStore(w.admin)
+      const C = await newStore(w.admin)
+      const fl = await newEmployee(w.admin, A.store.id, A.shift.id, 'Folguista Aprovação')
+      must(await w.admin.rpc('set_floater', { p_employee: fl, p_stores: [B.store.id, C.store.id], p_fixed: [], p_roles: [] }), 'configurar')
+      const approved = async (st: { store: { id: string }; shift: { id: string } }, days: [string, string][]) => {
+        const sch = must(await w.admin.from('schedules').insert({ store_id: st.store.id, ...PERIOD, version: 1, rules_snapshot: RULES_OK as never }).select('id').single(), 'escala') as { id: string }
+        const rows = days.map(([date, kind]) => ({ schedule_id: sch.id, employee_id: fl, employee_name: 'F', date, kind, ...(kind === 'trabalho' ? { shift_id: st.shift.id, start_minutes: 420, end_minutes: 984, break_minutes: 60 } : {}) }))
+        must(await w.admin.from('schedule_entries').insert(rows), 'entradas')
+        must(await w.admin.from('schedules').update({ validated_at: new Date().toISOString() }).eq('id', sch.id).select('id'), 'validar')
+        return w.admin.rpc('approve_schedule', { p_id: sch.id })
+      }
+      expect((await approved(B, [['2026-01-05', 'trabalho'], ['2026-01-06', 'folga']])).error).toBeNull()
+      // origem: "Em outra loja" na segunda e trabalho na terça → sem conflito
+      expect((await approved(A, [['2026-01-05', 'outra_loja'], ['2026-01-06', 'trabalho']])).error).toBeNull()
+      // outra loja coberta com trabalho na mesma segunda → conflito
+      expect((await approved(C, [['2026-01-05', 'trabalho']])).error?.message).toMatch(/conflita/)
+    })
+
+    it('gerar e salvar a loja coberta (como o gestor dela) grava o folguista só no dia usado', async () => {
+      const [b, floater] = [await bangu(), w.empIds[0] as string]
+      must(await w.admin.rpc('set_floater', { p_employee: floater, p_stores: [b], p_fixed: [{ weekday: 1, store_id: b }], p_roles: [] }), 'configurar')
+      const range = { start: '2030-03-04', end: '2030-03-10' }
+      const raw = must(await w.manager.rpc('floater_context', { p_store: b, p_from: range.start, p_to: range.end }), 'contexto')
+      const fl = applyFloaters(raw as unknown as FloaterContext, b, range)
+      const shifts = (must(await w.manager.from('shifts').select('*').eq('store_id', b).eq('active', true), 'turnos') as Parameters<typeof toShift>[0][]).map(toShift)
+      // sem cobertura cadastrada aqui: o folguista só vai no dia fixo (terça)
+      const r = generateSchedule({ employees: fl.employees, shifts, rules: [makeRule()], absences: fl.absences, coverages: [], history: [], external: fl.external, periodStart: range.start, periodEnd: range.end })
+      const sch = must(await w.admin.from('schedules').insert({ store_id: b, period_start: range.start, period_end: range.end, version: 1, rules_snapshot: RULES_OK as never }).select('id').single(), 'escala') as { id: string }
+      try {
+        const rows = r.entries.map((e) => ({ employee_id: e.employeeId, employee_name: 'Folguista', date: e.date, kind: e.kind, shift_id: e.shiftId ?? null, start_minutes: e.start ?? null, end_minutes: e.end ?? null, break_minutes: e.breakMinutes ?? null }))
+        expect((await w.manager.rpc('replace_schedule_entries', { p_schedule: sch.id, p_entries: rows })).error).toBeNull()
+        const saved = must(await w.manager.from('schedule_entries').select('date, kind').eq('schedule_id', sch.id).eq('kind', 'trabalho'), 'lidas') as { date: string }[]
+        expect(saved.map((x) => x.date)).toEqual(['2030-03-05'])
+      } finally {
+        must(await w.admin.from('schedules').delete().eq('id', sch.id).select('id'), 'apagar escala')
+        must(await w.admin.rpc('set_floater', { p_employee: floater, p_stores: [], p_fixed: [], p_roles: [] }), 'limpar')
+      }
     })
   })
 

@@ -1,13 +1,15 @@
 import { CalendarPlus, CheckCircle2, ChevronRight, Circle, Store as StoreIcon } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, Skeleton } from '@/components/ui'
-import { WEEKDAY_LABELS, dmy } from '@/domain/calculations/dates'
+import { WEEKDAY_LABELS, dmy, startOfWeek } from '@/domain/calculations/dates'
 import { STATUS_LABEL } from '@/domain/scheduling/labels'
 import { STATUS_TONE } from '@/features/schedules/ScheduleParts'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { getStore, listCoverage, listEmployees, listStoreHours } from '@/services/db'
-import { listSchedules } from '@/services/schedules'
+import { floaterLine } from '@/features/schedules/floaterText'
+import { todayInSaoPaulo } from '@/lib/today'
+import { listSchedules, storeFloaters } from '@/services/schedules'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -15,13 +17,15 @@ export function StoreDetailPage() {
   const { id = '' } = useParams()
   const lookups = useLookups()
   const q = useAsync(async () => {
-    const [store, hours, employees, coverage, schedules] = await Promise.all([getStore(id), listStoreHours(id), listEmployees(id), listCoverage(id), listSchedules(id)])
-    return { store, hours, employees, coverage, schedules }
+    const [store, hours, employees, coverage, schedules, floaters] = await Promise.all([getStore(id), listStoreHours(id), listEmployees(id), listCoverage(id), listSchedules(id), storeFloaters(id, startOfWeek(todayInSaoPaulo()))])
+    return { store, hours, employees, coverage, schedules, floaters }
   }, [id])
 
   if (q.loading || lookups.loading) return <div role="status" aria-label="Carregando loja" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-48" /></div>
   if (q.error || !q.data) return <ErrorBox message={q.error ?? 'Loja não encontrada ou sem permissão.'} onRetry={() => void q.reload()} />
-  const { store, hours, employees, coverage, schedules } = q.data
+  const { store, hours, employees, coverage, schedules, floaters } = q.data
+  const ownFloaters = floaters.filter((f) => f.here === 'origem')
+  const visitors = floaters.filter((f) => f.here === 'coberta')
 
   const deptName = (deptId: string) => lookups.departments.find((d) => d.id === deptId)?.name ?? '—'
   const byDept = new Map<string, number>()
@@ -101,6 +105,25 @@ export function StoreDetailPage() {
           )}
         </Card>
       </div>
+
+      {floaters.length > 0 && (
+        <Card className="space-y-3">
+          <h2 className="text-heading font-semibold">Folguistas</h2>
+          {visitors.length > 0 && (
+            <div>
+              <h3 className="mb-1 text-body font-medium">Folguistas que cobrem esta loja</h3>
+              <ul className="space-y-0.5 text-body">{visitors.map((f) => <li key={f.id}>{floaterLine(f)}</li>)}</ul>
+            </div>
+          )}
+          {ownFloaters.length > 0 && (
+            <div>
+              <h3 className="mb-1 text-body font-medium">Folguistas desta loja</h3>
+              <ul className="space-y-0.5 text-body">{ownFloaters.map((f) => <li key={f.id}>{floaterLine(f)}</li>)}</ul>
+            </div>
+          )}
+          <p className="text-caption text-muted-strong">Gere primeiro as lojas cobertas e depois a loja de origem: assim a semana do folguista fecha sem sobra nem falta.</p>
+        </Card>
+      )}
 
       <Card>
         <div className="mb-2 flex items-center justify-between">

@@ -7,8 +7,11 @@ import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { useAsync } from '@/hooks/useAsync'
 import type { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
-import { listRules, saveEmployee } from '@/services/db'
-import type { EmployeeRow } from '@/services/db'
+import { useAuth } from '@/app/auth'
+import { getFloater, listRules, saveEmployee, setFloater } from '@/services/db'
+import type { EmployeeRow, FloaterConfig } from '@/services/db'
+import { FloaterFields } from './FloaterFields'
+import { cleanFloater } from './floaterRules'
 
 const schema = z
   .object({
@@ -89,6 +92,11 @@ export function EmployeeForm({
 }) {
   const rules = useAsync(listRules, [])
   const [error, setError] = useState<string | null>(null)
+  const { isAdmin } = useAuth()
+  // folguista: só o administrador vê e grava (a função no banco também recusa os demais)
+  const floaterQ = useAsync(async (): Promise<FloaterConfig | null> => (isAdmin ? (employee ? getFloater(employee.id) : { storeIds: [], fixed: [], roles: [] }) : null), [isAdmin, employee?.id])
+  const [floater, setFloaterDraft] = useState<FloaterConfig | null>(null)
+  const floaterValue = floater ?? floaterQ.data
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     mode: 'onTouched', // valida ao sair do campo e revalida a cada digitação depois do primeiro erro
@@ -135,7 +143,7 @@ export function EmployeeForm({
         const v = schema.parse(raw)
         setError(null)
         try {
-          await saveEmployee(employee?.id ?? null, {
+          const saved = await saveEmployee(employee?.id ?? null, {
             store_id: v.store_id,
             full_name: v.full_name.trim(),
             department_id: v.department_id,
@@ -155,6 +163,8 @@ export function EmployeeForm({
             time_restrictions: v.time_restrictions.trim() || null,
             notes: v.notes.trim() || null,
           })
+          const id = employee?.id ?? saved[0]?.id
+          if (isAdmin && floater && id) await setFloater(id, cleanFloater(floater, v.store_id))
           onDone()
         } catch (e) {
           setError(friendlyError(e))
@@ -217,6 +227,17 @@ export function EmployeeForm({
           <Field label="Situação">{(id) => <Select id={id} {...form.register('status')}><option value="ativo">Ativo</option><option value="inativo">Inativo</option></Select>}</Field>
         </div>
       </Group>
+
+      {isAdmin && floaterValue && storeId && (
+        <FloaterFields
+          value={floaterValue}
+          onChange={setFloaterDraft}
+          homeStoreId={storeId}
+          fixedDaysOff={(form.watch('fixed_days_off') ?? []).map(Number)}
+          lookups={lookups}
+        />
+      )}
+      {isAdmin && floaterQ.error && <ErrorBox message={floaterQ.error} />}
 
       <details className="rounded-card border border-line p-4" open={extraOpen} onToggle={(e) => setExtraOpen(e.currentTarget.open)}>
         <summary className="cursor-pointer text-body font-semibold">Configurações adicionais</summary>

@@ -500,6 +500,101 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     must(await c.rpc('update_my_profile', { p_full_name: original }), 'restaurar nome')
   })
 
+  test('folguista: cadastro pelo admin, loja coberta (dia fixo e outra função), origem reservada e depois completa, aprova as duas', async ({ page }) => {
+    const A = `Origem E2E ${rand}`
+    const B = `Coberta E2E ${rand}`
+    const FL = `Folguista E2E ${rand}`
+    const admin = await loginAs('admin@demo.local')
+    const id = async (table: 'departments' | 'job_roles', name: string) => (must(await admin.from(table).select('id').eq('name', name).single(), name) as { id: string }).id
+    const [peix, acou, peixeiro] = [await id('departments', 'Peixaria'), await id('departments', 'Açougue'), await id('job_roles', 'Peixeiro')]
+    const mk = async (name: string, code: string) => {
+      const store = must(await admin.from('stores').insert({ name, code }).select('id').single(), 'loja') as { id: string }
+      const shift = must(await admin.from('shifts').insert({ store_id: store.id, name: 'Abertura', start_time: '07:00', end_time: '16:24', break_minutes: 60 }).select('id').single(), 'turno') as { id: string }
+      return { store: store.id, shift: shift.id }
+    }
+    const a = await mk(A, `OA${rand}`)
+    const b = await mk(B, `CB${rand}`)
+    must(await admin.from('employees').insert([
+      { store_id: a.store, full_name: FL, department_id: peix, job_role_id: peixeiro, weekly_minutes: 2640, default_shift_id: a.shift },
+      ...Array.from({ length: 4 }, (_, i) => ({ store_id: a.store, full_name: `Fixo E2E ${rand} ${i + 1}`, department_id: peix, job_role_id: peixeiro, weekly_minutes: 2640, default_shift_id: a.shift })),
+    ]).select('id'), 'equipe da origem')
+    // origem: 1 peixeiro por dia; coberta: falta de "Açougue, qualquer função" na quinta
+    must(await admin.from('coverage_requirements').insert([0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ store_id: a.store, weekday, department_id: peix, job_role_id: null, shift_id: a.shift, min_count: 1 }))).select('id'), 'cobertura A')
+    must(await admin.from('coverage_requirements').insert({ store_id: b.store, weekday: 3, department_id: acou, job_role_id: null, shift_id: b.shift, min_count: 1 }).select('id'), 'cobertura B')
+    must(await admin.from('work_rules').update({ rh_validated: true }).eq('is_default', true).select('id'), 'validar regra')
+
+    try {
+      // 1. admin marca o folguista: cobre B, terça fixa em B, Balconista no Açougue
+      await login(page, 'admin@demo.local')
+      await page.goto('/funcionarios')
+      await page.getByRole('button', { name: FL, exact: true }).click()
+      await page.getByLabel('Cobre folgas em outras lojas').check()
+      await page.getByLabel(B, { exact: true }).check()
+      await page.getByLabel('Terça', { exact: true }).selectOption({ label: B })
+      await page.getByLabel('Setor da função extra').selectOption({ label: 'Açougue' })
+      await page.getByLabel('Função extra', { exact: true }).selectOption({ label: 'Balconista' })
+      await page.getByRole('button', { name: 'Adicionar função' }).click()
+      await expect(page.getByText('Balconista · Açougue')).toBeVisible()
+      await page.getByRole('button', { name: 'Salvar funcionário' }).click()
+      await expect(page.getByRole('button', { name: FL, exact: true })).toBeVisible()
+      await expect(page.getByRole('row', { name: new RegExp(FL) }).getByText('Folguista', { exact: true })).toBeVisible()
+
+      const wizard = async (store: string) => {
+        await page.goto('/escalas/nova')
+        await page.getByLabel('Loja', { exact: true }).selectOption({ label: store })
+        await page.getByLabel('Data inicial').fill('2031-03-03')
+        await page.getByLabel('Data final').fill('2031-03-09')
+        await expect(page.getByText('Configuração carregada')).toBeVisible()
+      }
+      const generate = async () => {
+        await page.getByRole('button', { name: 'GERAR ESCALA' }).click()
+        await expect(page.getByText('Viável — cobertura atendida')).toBeVisible()
+        await page.getByRole('button', { name: 'Continuar' }).click()
+        await page.getByRole('button', { name: /Salvar como rascunho/ }).click()
+        await expect(page).toHaveURL(/\/escalas\/[0-9a-f-]{36}$/)
+        await expect(page.getByRole('table', { name: 'Escala de trabalho' })).toBeVisible()
+      }
+      const cell = (day: string) => page.getByRole('button', { name: new RegExp(`^${FL}, \\S+ ${day}: `) })
+
+      // 5 (antes): origem gerada antes da coberta → dias livres reservados, com aviso e ordem sugerida
+      await wizard(A)
+      await expect(page.getByText(new RegExp(`Gere ${B} antes desta loja`))).toBeVisible()
+      await generate()
+      await expect(cell('04/03')).toHaveAccessibleName(/Outra loja/)
+      await expect(page.getByRole('button', { name: new RegExp(`^${FL}, .*: 07:00–16:24`) })).toHaveCount(0)
+
+      // 2. gerar B: terça (fixa) e quinta como Balconista no Açougue (a célula mostra a função do dia)
+      await wizard(B)
+      await expect(page.getByText(new RegExp(`${FL} \\(origem ${A}; fixo ter aqui; cobre ${B}\\)`))).toBeVisible()
+      await generate()
+      await expect(cell('04/03')).toHaveAccessibleName(/07:00–16:24/)
+      await expect(cell('06/03')).toHaveAccessibleName(/07:00–16:24 Balconista · Açougue/)
+      await expect(page.getByRole('button', { name: new RegExp(`^${FL}, .*: 07:00–16:24`) })).toHaveCount(2)
+      const urlB = page.url()
+
+      // 3. gerar A de novo: completa a semana (3 dias aqui) e mostra "Em outra loja" nos dias de B
+      await wizard(A)
+      await expect(page.getByText(new RegExp(`Gere ${B} antes desta loja`))).toHaveCount(0)
+      await generate()
+      await expect(cell('04/03')).toHaveAccessibleName(new RegExp(`Outra loja ${B}`))
+      await expect(cell('06/03')).toHaveAccessibleName(new RegExp(`Outra loja ${B}`))
+      await expect(page.getByRole('button', { name: new RegExp(`^${FL}, .*: 07:00–16:24`) })).toHaveCount(3)
+      const urlA = page.url()
+
+      // 4. aprovar B e A sem conflito (a validação soma as duas lojas)
+      for (const url of [urlB, urlA]) {
+        await page.goto(url)
+        await page.getByRole('button', { name: 'Validar' }).click()
+        await expect(page.getByText('Validação concluída')).toBeVisible()
+        await page.getByRole('button', { name: 'Aprovar' }).click()
+        await page.getByRole('button', { name: 'Aprovar escala' }).click()
+        await expect(page.getByText('Escala aprovada', { exact: true }).first()).toBeVisible()
+      }
+    } finally {
+      must(await admin.from('work_rules').update({ rh_validated: false }).eq('is_default', true).select('id'), 'restaurar regra')
+    }
+  })
+
   test('simulador calcula o exemplo do enunciado', async ({ page }) => {
     await login(page, 'admin@demo.local')
     await page.getByRole('link', { name: 'Simulador 5x2' }).click()

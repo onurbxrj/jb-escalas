@@ -75,6 +75,90 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"employee_cover_stores": {
+                  Row: {
+                    "employee_id": string,"store_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "employee_id": string,"store_id": string
+                  }
+                  Update: {
+                    "employee_id"?: string,"store_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "employee_cover_stores_employee_id_fkey"
+      columns: ["employee_id"]
+isOneToOne: false
+      referencedRelation: "employees"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "employee_cover_stores_store_id_fkey"
+      columns: ["store_id"]
+isOneToOne: false
+      referencedRelation: "stores"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"employee_extra_roles": {
+                  Row: {
+                    "department_id": string,"employee_id": string,"job_role_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "department_id": string,"employee_id": string,"job_role_id": string
+                  }
+                  Update: {
+                    "department_id"?: string,"employee_id"?: string,"job_role_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "employee_extra_roles_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "employee_extra_roles_employee_id_fkey"
+      columns: ["employee_id"]
+isOneToOne: false
+      referencedRelation: "employees"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "employee_extra_roles_job_role_id_fkey"
+      columns: ["job_role_id"]
+isOneToOne: false
+      referencedRelation: "job_roles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"employee_fixed_days": {
+                  Row: {
+                    "employee_id": string,"store_id": string,"weekday": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "employee_id": string,"store_id": string,"weekday": number
+                  }
+                  Update: {
+                    "employee_id"?: string,"store_id"?: string,"weekday"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "employee_fixed_days_employee_id_fkey"
+      columns: ["employee_id"]
+isOneToOne: false
+      referencedRelation: "employees"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "employee_fixed_days_store_id_fkey"
+      columns: ["store_id"]
+isOneToOne: false
+      referencedRelation: "stores"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"employee_transfers": {
                   Row: {
                     "created_at": string,"created_by": string | null,"employee_id": string,"from_store_id": string,"id": string,"notes": string | null,"to_store_id": string,"transferred_on": string
@@ -424,6 +508,9 @@ isOneToOne: false
             "approve_schedule":
 { Args: { "p_id": string,"p_justification"?: string }; Returns: undefined
                            },
+"can_see_floater":
+{ Args: { "p_employee": string }; Returns: boolean
+                           },
 "create_revision":
 { Args: { "p_id": string }; Returns: string
                            },
@@ -432,6 +519,9 @@ isOneToOne: false
                            },
 "delete_shift":
 { Args: { "p_id": string }; Returns: undefined
+                           },
+"floater_context":
+{ Args: { "p_from": string,"p_store": string,"p_to": string }; Returns: Json
                            },
 "has_store_access":
 { Args: { "p_store": string }; Returns: boolean
@@ -455,6 +545,9 @@ isOneToOne: false
                            },
 "schedule_hard_violations":
 { Args: { "p_id": string }; Returns: number
+                           },
+"set_floater":
+{ Args: { "p_employee": string,"p_fixed": Json,"p_roles": Json,"p_stores": (string)[] }; Returns: undefined
                            },
 "set_user_store_access":
 { Args: { "p_stores": (string)[],"p_user": string }; Returns: undefined

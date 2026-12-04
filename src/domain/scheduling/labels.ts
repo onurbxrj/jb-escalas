@@ -27,5 +27,7 @@ export function cellLabel(e: Entry | undefined): string {
       return 'Afastamento'
     case 'indisponivel':
       return 'Indisponível'
+    case 'outra_loja':
+      return 'Em outra loja'
   }
 }

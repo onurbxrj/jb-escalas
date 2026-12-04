@@ -13,6 +13,7 @@ import type {
   WorkRule,
 } from '../scheduling/types'
 import { computePeaks } from './peaks'
+import { holds, postFits, postOf } from '../scheduling/posts'
 
 /** O turno termina dentro do horário da loja? (dia sem horário cadastrado não é verificado) */
 export function fitsStoreHours(ctx: ScheduleContext, weekday: number, end: number): boolean {
@@ -136,11 +137,19 @@ export function validateEmployee(
     byDate.set(e.date, e)
   }
   const absences = ctx.absences.filter((a) => a.employeeId === emp.id)
-  const absent = (d: DateStr) => absences.some((a) => a.startDate <= d && d <= a.endDate)
-  const isWork = (d: DateStr) => byDate.get(d)?.kind === 'trabalho'
+  const absenceOn = (d: DateStr) => absences.find((a) => a.startDate <= d && d <= a.endDate)
+  const absent = (d: DateStr) => !!absenceOn(d)
+  // trabalho já lançado em OUTRA loja (folguista): entra na conta da semana, do descanso e dos dias seguidos,
+  // mas não é validado nem conta na cobertura desta escala
+  const extByDate = new Map<DateStr, Entry>()
+  for (const x of ctx.external ?? []) if (x.employeeId === emp.id && x.kind === 'trabalho') extByDate.set(x.date, x)
+  const ownWork = (d: DateStr) => byDate.get(d)?.kind === 'trabalho'
+  const isWork = (d: DateStr) => ownWork(d) || extByDate.has(d)
   const eff = (d: DateStr) => {
     const e = byDate.get(d)
-    return e && e.kind === 'trabalho' ? effective(e, shiftById) : undefined
+    if (e && e.kind === 'trabalho') return effective(e, shiftById)
+    const x = extByDate.get(d)
+    return x ? effective(x, shiftById) : undefined
   }
   let noRuleReported = false
   const ruleAt = (d: DateStr) => {
@@ -164,11 +173,15 @@ export function validateEmployee(
     if (!emp.active) {
       out.push({ code: 'INATIVO', employeeId: emp.id, date: d, message: `${emp.name} está inativo e não pode ser escalado.` })
     }
-    if (absent(d)) {
-      out.push({ code: 'AUSENCIA', employeeId: emp.id, date: d, message: `${emp.name} está em férias, afastado ou indisponível em ${dm(d)}.` })
+    const ab = absenceOn(d)
+    if (ab) {
+      out.push({ code: 'AUSENCIA', employeeId: emp.id, date: d, message: ab.kind === 'outra_loja' ? `${emp.name} está escalado em outra loja${ab.note ? ` (${ab.note})` : ''} em ${dm(d)}.` : `${emp.name} está em férias, afastado ou indisponível em ${dm(d)}.` })
     }
     if (emp.fixedDaysOff.includes(weekdayMon0(d))) {
       out.push({ code: 'FOLGA_FIXA', employeeId: emp.id, date: d, message: `${dm(d)} (${WEEKDAY_LABELS[weekdayMon0(d)]}) é folga fixa de ${emp.name}.` })
+    }
+    if (!holds(emp, postOf(emp, e))) {
+      out.push({ code: 'FUNCAO_NAO_HABILITADA', employeeId: emp.id, date: d, message: `${emp.name} não está habilitado para a função escolhida em ${dm(d)}.` })
     }
     if (e.shiftId && !shiftById.has(e.shiftId)) {
       out.push({ code: 'TURNO_INEXISTENTE', employeeId: emp.id, date: d, message: `O turno de ${emp.name} em ${dm(d)} não existe nesta loja.` })
@@ -213,7 +226,7 @@ export function validateEmployee(
   }
 
   // Dias consecutivos (inclui histórico)
-  const histDates = [...byDate.keys()].sort()
+  const histDates = [...byDate.keys(), ...extByDate.keys()].sort()
   const first = histDates[0]
   if (first) {
     let run = 0
@@ -239,7 +252,8 @@ export function validateEmployee(
   for (const d of eachDay(range.rangeStart, range.rangeEnd)) {
     const today = eff(d)
     const prev = eff(addDays(d, -1))
-    if (!today || !prev || !isWork(d)) continue
+    // basta um dos dois dias ser desta escala (o outro pode ser da outra loja)
+    if (!today || !prev || !isWork(d) || !(ownWork(d) || ownWork(addDays(d, -1)))) continue
     const rule = selectRule(ctx.rules, d, emp.ruleId)
     if (!rule) continue
     const rest = today.start + DAY_MIN - prev.end
@@ -328,9 +342,8 @@ export function computeCoverage(
         return (
           !used.has(e.employeeId) &&
           emp !== undefined &&
-          emp.departmentId === row.departmentId &&
           e.shiftId === row.shiftId &&
-          (row.jobRoleId === null || emp.jobRoleId === row.jobRoleId)
+          postFits(postOf(emp, e), row.departmentId, row.jobRoleId)
         )
       })
       const taken = matches.slice(0, row.minCount)

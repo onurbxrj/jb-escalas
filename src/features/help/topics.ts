@@ -57,6 +57,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       { q: 'Folga fixa x folga preferida?', a: 'Folga fixa é obrigatória: o gerador nunca escala nesse dia. Folga preferida é um desejo: atendida quando a cobertura permite.' },
       { q: 'Se eu não marcar turnos permitidos?', a: 'O funcionário pode ser escalado em qualquer turno ativo da loja.' },
       { q: 'Transferi um funcionário. A escala antiga muda?', a: 'Não. Escalas aprovadas guardam nome, setor e função da época; a transferência vale a partir da data informada.' },
+      { q: 'Como funciona o folguista?', a: 'O administrador marca, no cadastro, as lojas que a pessoa cobre, os dias fixos (se houver) e as funções extras (ex.: Balconista no Açougue). Nas lojas cobertas o gerador só usa os dias livres onde falta gente; dias fixos são sempre escalados. Na loja de origem a semana é completada depois. Nos dias em outra loja a escala mostra “Em outra loja”, e dias, horas, descanso e domingos são somados entre as lojas.' },
+      { q: 'Em que ordem gero as escalas com folguista?', a: 'Primeiro as lojas cobertas, depois a loja de origem. Se a origem for gerada antes, os dias livres do folguista ficam reservados e aparece um aviso; gere as lojas cobertas e depois a origem de novo.' },
     ],
   },
   {

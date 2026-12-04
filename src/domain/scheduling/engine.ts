@@ -10,6 +10,7 @@ import {
 } from '../validation/validateSchedule'
 import type { DateRange } from '../validation/validateSchedule'
 import { computePeaks, coversPeak, peakMissing, peaksOn } from '../validation/peaks'
+import { canFill, postFits, postsOf, withPost } from './posts'
 import type {
   Deficit,
   Employee,
@@ -17,6 +18,7 @@ import type {
   GenerationInput,
   GenerationResult,
   Peak,
+  Post,
   PeakCell,
   ScheduleContext,
   Shift,
@@ -36,6 +38,8 @@ const SCORE_SUNDAY = 300
 const SCORE_SUNDAY_CONSECUTIVE = 2_500
 const SCORE_PREFERENCE = 30
 const SCORE_IDLE_DAY = 5
+/** Folguista numa loja coberta: cada dia livre trabalhado sem reduzir falta (mais que preferência e domingos, menos que falta). */
+const SCORE_FLOATER_IDLE = 5_000
 
 const byNameId = (a: Employee, b: Employee) =>
   a.name.localeCompare(b.name, 'pt-BR') || a.id.localeCompare(b.id)
@@ -159,8 +163,7 @@ function proveInfeasible(ctx: ScheduleContext, range: DateRange): string[] {
       const eligible = ctx.employees.filter(
         (e) =>
           availOn(e, date) &&
-          e.departmentId === row.departmentId &&
-          (row.jobRoleId === null || e.jobRoleId === row.jobRoleId) &&
+          canFill(e, row.departmentId, row.jobRoleId) &&
           (e.allowedShiftIds.length === 0 || e.allowedShiftIds.includes(row.shiftId)),
       ).length
       if (eligible < row.minCount) {
@@ -171,7 +174,7 @@ function proveInfeasible(ctx: ScheduleContext, range: DateRange): string[] {
       perDept.set(row.departmentId, (perDept.get(row.departmentId) ?? 0) + row.minCount)
     }
     for (const [dept, need] of perDept) {
-      const avail = ctx.employees.filter((e) => e.departmentId === dept && availOn(e, date)).length
+      const avail = ctx.employees.filter((e) => canFill(e, dept, null) && availOn(e, date)).length
       if (avail < need) {
         messages.push(`Faltam funcionários no setor em ${dm(date)}: necessário ${need}, disponíveis ${avail}.`)
       }
@@ -185,7 +188,7 @@ function proveInfeasible(ctx: ScheduleContext, range: DateRange): string[] {
         .filter((c) => c.departmentId === dept)
         .reduce((s, c) => s + c.minCount, 0)
       const cap = ctx.employees
-        .filter((e) => e.departmentId === dept)
+        .filter((e) => canFill(e, dept, null))
         .reduce((s, e) => {
           const rule = selectRule(ctx.rules, ws, e.ruleId)
           const availDays = days.filter((d) => availOn(e, d)).length
@@ -201,7 +204,7 @@ function proveInfeasible(ctx: ScheduleContext, range: DateRange): string[] {
   // pico: quem está disponível no dia e tem algum turno que cubra a janela inteira
   for (const date of eachDay(range.rangeStart, range.rangeEnd)) {
     for (const p of peaksOn(ctx.peaks, date)) {
-      const able = ctx.employees.filter((e) => e.departmentId === p.departmentId && availOn(e, date) && canCoverPeak(ctx, e, date, p)).length
+      const able = ctx.employees.filter((e) => canFill(e, p.departmentId, null) && availOn(e, date) && canCoverPeak(ctx, e, date, p)).length
       if (able < p.minCount) {
         messages.push(`Faltam funcionários no pico de ${dm(date)} (${formatHHMM(p.start)}–${formatHHMM(p.end)}): necessário ${p.minCount}, disponíveis ${able}.`)
       }
@@ -225,6 +228,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     history: input.history,
     storeHours: input.storeHours,
     peaks: input.peaks,
+    external: input.external,
   }
 
   const config = checkConfig(input, ctx, rangeStart)
@@ -252,14 +256,24 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
 
   const shiftFits = (weekday: number, s: Shift) => shiftFitsDay(ctx, weekday, s)
 
-  const absenceKind = (emp: Employee, d: DateStr) =>
-    ctx.absences.find((a) => a.employeeId === emp.id && a.startDate <= d && d <= a.endDate)?.kind
+  const absenceOf = (emp: Employee, d: DateStr) => ctx.absences.find((a) => a.employeeId === emp.id && a.startDate <= d && d <= a.endDate)
+  const absenceKind = (emp: Employee, d: DateStr) => absenceOf(emp, d)?.kind
+  /** dia sem trabalho: ausência (com a observação, ex.: a loja) ou folga */
+  /** trabalho do funcionário em outra loja, por data */
+  const external = new Map((input.external ?? []).filter((e) => e.kind === 'trabalho').map((e) => [`${e.employeeId}|${e.date}`, e]))
+  const externalOn = (emp: Employee, d: DateStr) => external.get(`${emp.id}|${d}`)
+  const offEntry = (emp: Employee, date: DateStr): Entry => {
+    const a = absenceOf(emp, date)
+    return a ? { employeeId: emp.id, date, kind: a.kind, ...(a.note && { note: a.note }) } : { employeeId: emp.id, date, kind: 'folga' }
+  }
 
+  const floaterWarnings: Warning[] = []
   for (let ws = rangeStart; ws <= rangeEnd; ws = addDays(ws, 7)) {
     const weekDays = eachDay(ws, addDays(ws, 6))
     const weekRange: DateRange = { rangeStart: ws, rangeEnd: addDays(ws, 6) }
     const weekCtx: ScheduleContext = { ...ctx, history: [...ctx.history, ...generated] }
-    const allWork = [...weekCtx.history]
+    // o que já aconteceu antes desta semana, nesta e nas outras lojas
+    const allWork = [...weekCtx.history, ...(ctx.external ?? []).filter((e) => e.date < ws)]
 
     const sundaysWorked = new Map<string, number>()
     for (const e of allWork) {
@@ -282,15 +296,42 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     const eveEntry = new Map(allWork.filter((e) => e.date === eve).map((e) => [e.employeeId, e]))
     const lastEntryBefore = (empId: string): Entry | undefined => eveEntry.get(empId)
 
+    // Esta semana não pode fechar, com o trabalho já lançado em outra loja nas semanas seguintes, uma sequência
+    // proibida (domingos, dias seguidos, descanso na virada). Compara com a semana toda de folga: só conta o que piora.
+    const aheadCache = new Map<string, { range: DateRange; base: Set<string> } | null>()
+    const vkey = (v: { code: string; date?: DateStr }) => `${v.code}|${v.date ?? ''}`
+    const ahead = (emp: Employee) => {
+      const hit = aheadCache.get(emp.id)
+      if (hit !== undefined) return hit
+      const rule = selectRule(ctx.rules, ws, emp.ruleId) as WorkRule
+      const weeks = Math.max(1, rule.sundayOffEveryWeeks - 1, Math.ceil(rule.maxConsecutiveDays / 7))
+      const range: DateRange = { rangeStart: addDays(ws, 7), rangeEnd: addDays(ws, 6 + 7 * weeks) }
+      const any = eachDay(range.rangeStart, range.rangeEnd).some((d) => externalOn(emp, d))
+      const r = any
+        ? { range, base: new Set(validateEmployee(weekCtx, emp, weekDays.map((d) => offEntry(emp, d)), range).map(vkey)) }
+        : null
+      aheadCache.set(emp.id, r)
+      return r
+    }
+    const validWeek = (emp: Employee, entries: Entry[]): boolean => {
+      if (validateEmployee(weekCtx, emp, entries, weekRange).length > 0) return false
+      const a = ahead(emp)
+      return !a || validateEmployee(weekCtx, emp, entries, a.range).every((v) => a.base.has(vkey(v)))
+    }
+
     /** Monta a semana do funcionário para um padrão de dias trabalhados. */
-    /** falta por dia → turno que este funcionário pode suprir (calculada uma vez por best()) */
+    /** falta por dia → (posto, turno) que este funcionário pode suprir, chave `${índice do posto}|${turno}` (uma vez por best()) */
     const needIndex = (emp: Employee, deficits: Deficit[]) => {
+      const posts = postsOf(emp)
       const idx = new Map<DateStr, Map<string, number>>()
       for (const d of deficits) {
-        if (d.departmentId !== emp.departmentId || (d.jobRoleId !== null && d.jobRoleId !== emp.jobRoleId)) continue
-        let byShift = idx.get(d.date)
-        if (!byShift) idx.set(d.date, (byShift = new Map()))
-        byShift.set(d.shiftId, (byShift.get(d.shiftId) ?? 0) + d.missing)
+        posts.forEach((p, k) => {
+          if (!postFits(p, d.departmentId, d.jobRoleId)) return
+          let byShift = idx.get(d.date)
+          if (!byShift) idx.set(d.date, (byShift = new Map()))
+          const key = `${k}|${d.shiftId}`
+          byShift.set(key, (byShift.get(key) ?? 0) + d.missing)
+        })
       }
       return idx
     }
@@ -298,44 +339,69 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     const buildWeek = (emp: Employee, pattern: number[], need: Map<DateStr, Map<string, number>>, peaks: PeakCell[]): Entry[] | null => {
       const rule = selectRule(ctx.rules, ws, emp.ruleId) as WorkRule
       const shifts = usableShifts(emp, ctx.shifts, rule)
+      const posts = postsOf(emp)
       const cap = Math.min(emp.weeklyMinutes, rule.weeklyMaxMinutes)
       const out: Entry[] = []
-      let minutes = 0
+      // horas já feitas em outra loja nesta semana
+      let minutes = weekDays.reduce((sum, d) => {
+        const x = externalOn(emp, d)
+        return x?.start !== undefined && x.end !== undefined ? sum + x.end - x.start - (x.breakMinutes ?? 0) : sum
+      }, 0)
       let prev = lastEntryBefore(emp.id)
       for (let i = 0; i < 7; i++) {
         const date = weekDays[i] as DateStr
-        const abs = absenceKind(emp, date)
+        
         if (pattern.includes(i)) {
           const prevEnd =
             prev && prev.kind === 'trabalho' && prev.end !== undefined ? prev.end : undefined
           const needToday = need.get(date)
-          const needAt = (shiftId: string) => needToday?.get(shiftId) ?? 0
-          const peaksToday = peaks.filter((c) => c.date === date && c.departmentId === emp.departmentId)
-          const peaksMet = (s: Shift) => peaksToday.filter((c) => coversPeak(s.start, s.end, c)).length
-          const options = shifts
+          // um único posto por dia: escolhe o par (setor + função) e o turno de maior falta; desempate no par do cadastro
+          const needAt = (k: number, shiftId: string) => needToday?.get(`${k}|${shiftId}`) ?? 0
+          const peaksToday = peaks.filter((c) => c.date === date)
+          const peaksMet = (k: number, s: Shift) => peaksToday.filter((c) => c.departmentId === posts[k]?.departmentId && coversPeak(s.start, s.end, c)).length
+          const fitting = shifts
             .filter((s) => minutes + s.netMinutes <= cap)
             .filter((s) => shiftFits(i, s))
             .filter((s) => prevEnd === undefined || s.start + 1440 - prevEnd >= rule.minRestBetweenShiftsMinutes)
-            .sort(
-              (a, b) =>
-                needAt(b.id) - needAt(a.id) ||
-                peaksMet(b) - peaksMet(a) ||
-                Number(b.id === emp.defaultShiftId) - Number(a.id === emp.defaultShiftId) ||
-                a.start - b.start ||
-                a.id.localeCompare(b.id),
-            )
+            // descanso até a jornada do dia seguinte em outra loja
+            .filter((s) => {
+              const next = externalOn(emp, addDays(date, 1))
+              return next?.start === undefined || next.start + 1440 - s.end >= rule.minRestBetweenShiftsMinutes
+            })
+          const options = (posts.length === 1 ? fitting.map((s) => ({ s, k: 0 })) : fitting.flatMap((s) => posts.map((_, k) => ({ s, k })))).sort(
+            (a, b) =>
+              needAt(b.k, b.s.id) - needAt(a.k, a.s.id) ||
+              peaksMet(b.k, b.s) - peaksMet(a.k, a.s) ||
+              a.k - b.k ||
+              Number(b.s.id === emp.defaultShiftId) - Number(a.s.id === emp.defaultShiftId) ||
+              a.s.start - b.s.start ||
+              a.s.id.localeCompare(b.s.id),
+          )
           const chosen = options[0]
           if (!chosen) return null
-          minutes += chosen.netMinutes
-          prev = workEntry(emp, date, chosen)
+          minutes += chosen.s.netMinutes
+          prev = withPost(emp, workEntry(emp, date, chosen.s), posts[chosen.k] as Post)
           out.push(prev)
         } else {
-          prev = { employeeId: emp.id, date, kind: abs ?? 'folga' }
-          out.push(prev)
+          const off = offEntry(emp, date)
+          out.push(off)
+          // num dia em outra loja, o descanso do dia seguinte conta a partir daquela jornada
+          prev = externalOn(emp, date) ?? off
         }
       }
       return out
     }
+
+    /** 'coberta': só onde falta gente; 'reservado': origem antes das lojas cobertas terem escala; 'normal': regra de sempre. */
+    const floaterMode = (emp: Employee): 'normal' | 'coberta' | 'reservado' => {
+      const f = emp.floater
+      if (!f) return 'normal'
+      if (f.here === 'coberta') return 'coberta'
+      return f.completeWeeks.includes(ws) ? 'normal' : 'reservado'
+    }
+    /** dias fixos nesta loja que o padrão deixou de fora (0 = cumpre todos) */
+    const fixedMissing = (emp: Employee, pattern: number[]) =>
+      (emp.floater?.fixedHere ?? []).filter((i) => !pattern.includes(i) && !absenceKind(emp, weekDays[i] as DateStr) && !externalOn(emp, weekDays[i] as DateStr)).length
 
     const patternCache = new Map<string, number[][]>()
     const patternsFor = (emp: Employee): number[][] => {
@@ -344,18 +410,22 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const rule = selectRule(ctx.rules, ws, emp.ruleId) as WorkRule
       const avail = weekDays
         .map((d, i) => ({ d, i }))
-        .filter(({ d, i }) => !absenceKind(emp, d) && !emp.fixedDaysOff.includes(i))
+        .filter(({ d, i }) => !absenceKind(emp, d) && !emp.fixedDaysOff.includes(i) && !externalOn(emp, d) && !emp.floater?.fixedElsewhere.includes(i))
         .map(({ i }) => i)
+      // dias já trabalhados em outra loja saem do limite da semana
+      const elsewhere = weekDays.filter((d) => externalOn(emp, d)).length
+      // origem sem a semana liberada: só os dias fixos (os livres ficam reservados para as lojas cobertas)
+      const days = floaterMode(emp) === 'reservado' ? avail.filter((i) => emp.floater?.fixedHere.includes(i)) : avail
       const out: number[][] = []
-      for (let k = Math.min(rule.workDays, avail.length); k >= 0; k--) out.push(...combinations(avail, k))
+      for (let k = Math.min(Math.max(0, rule.workDays - elsewhere), days.length); k >= 0; k--) out.push(...combinations(days, k))
       patternCache.set(emp.id, out)
       return out
     }
 
     const sunday = weekDays[6] as DateStr
     const sundayNeeded = (emp: Employee, deficits: Deficit[], peaks: PeakCell[]) =>
-      peaks.some((c) => c.date === sunday && c.departmentId === emp.departmentId) ||
-      deficits.some((d) => d.date === sunday && d.departmentId === emp.departmentId && (d.jobRoleId === null || d.jobRoleId === emp.jobRoleId))
+      peaks.some((c) => c.date === sunday && canFill(emp, c.departmentId, null)) ||
+      deficits.some((d) => d.date === sunday && canFill(emp, d.departmentId, d.jobRoleId))
 
     /** Vez no domingo: quem trabalhou menos domingos que os colegas do setor, ou não trabalhou o anterior, tem preferência. */
     const sundayTurn = new Map(
@@ -378,7 +448,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       for (const p of emp.preferredDaysOff) if (pattern.includes(p)) s -= SCORE_PREFERENCE
       for (const i of pattern) {
         const wd = i
-        if (!ctx.coverages.some((c) => c.weekday === wd && c.minCount > 0) && !peaksOn(ctx.peaks, weekDays[i] as DateStr).some((p) => p.departmentId === emp.departmentId)) s -= SCORE_IDLE_DAY
+        if (!ctx.coverages.some((c) => c.weekday === wd && c.minCount > 0) && !peaksOn(ctx.peaks, weekDays[i] as DateStr).some((p) => canFill(emp, p.departmentId, null))) s -= SCORE_IDLE_DAY
       }
       return s
     }
@@ -387,7 +457,16 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const missing = missingIn([...others, ...entries], weekRange)
       // sem domingo no padrão a vez não conta: evita recalcular a cobertura dos colegas
       const needSunday = pattern.includes(6) && sundayNeeded(emp, computeCoverage(weekCtx, others, { rangeStart: sunday, rangeEnd: sunday }).deficits, openPeaks(others))
-      return -missing * SCORE_DEFICIT + personal(emp, pattern, needSunday)
+      let idle = 0
+      if (floaterMode(emp) === 'coberta') {
+        for (const mine of entries) {
+          if (mine.kind !== 'trabalho' || emp.floater?.fixedHere.includes(weekdayMon0(mine.date))) continue
+          const day = { rangeStart: mine.date, rangeEnd: mine.date }
+          const dayOthers = others.filter((e) => e.date === mine.date)
+          if (missingIn([...dayOthers, mine], day) >= missingIn(dayOthers, day)) idle++
+        }
+      }
+      return -missing * SCORE_DEFICIT - idle * SCORE_FLOATER_IDLE + personal(emp, pattern, needSunday)
     }
 
     /**
@@ -406,8 +485,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
         missingIn(list, { rangeStart: day, rangeEnd: day })
       const without = weekDays.map((d) => missOf(d, byDay.get(d) ?? []))
       const withShift = new Map<string, number>()
+      const coberta = floaterMode(emp) === 'coberta'
       return (pattern: number[], entries: Entry[]): number => {
         let missing = 0
+        let idle = 0
         for (let i = 0; i < 7; i++) {
           const d = weekDays[i] as DateStr
           const mine = entries[i]
@@ -415,15 +496,16 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
             missing += without[i] as number
             continue
           }
-          const k = `${i}|${mine.shiftId ?? ''}`
+          const k = `${i}|${mine.shiftId ?? ''}|${mine.departmentId ?? ''}|${mine.jobRoleId ?? ''}`
           let m = withShift.get(k)
           if (m === undefined) {
             m = missOf(d, [...(byDay.get(d) ?? []), mine])
             withShift.set(k, m)
           }
           missing += m
+          if (coberta && m >= (without[i] as number) && !emp.floater?.fixedHere.includes(i)) idle++
         }
-        return -missing * SCORE_DEFICIT + personal(emp, pattern, needSunday)
+        return -missing * SCORE_DEFICIT - idle * SCORE_FLOATER_IDLE + personal(emp, pattern, needSunday)
       }
     }
 
@@ -435,24 +517,29 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const peaks = openPeaks(others)
       const fast = fastScorer(emp, others, sundayNeeded(emp, othersDeficits, peaks))
       const need = needIndex(emp, othersDeficits)
+      // grupos: primeiro os padrões que cumprem os dias fixos do folguista; depois mais dias trabalhados
+      // (na loja coberta não: lá os dias valem só pela falta que cobrem, já na pontuação)
+      const sized = floaterMode(emp) !== 'coberta'
+      const groupOf = (pattern: number[]) => fixedMissing(emp, pattern) * 8 - (sized ? pattern.length : 0)
       const bySize = new Map<number, { entries: Entry[]; score: number; key: string }[]>()
       for (const pattern of patternsFor(emp)) {
         const entries = buildWeek(emp, pattern, need, peaks)
         if (!entries) continue
-        const list = bySize.get(pattern.length) ?? []
+        const g = groupOf(pattern)
+        const list = bySize.get(g) ?? []
         list.push({ entries, score: fast(pattern, entries), key: pattern.join('') })
-        bySize.set(pattern.length, list)
+        bySize.set(g, list)
       }
-      for (const size of [...bySize.keys()].sort((a, b) => b - a)) {
+      for (const size of [...bySize.keys()].sort((a, b) => a - b)) {
         const ranked = (bySize.get(size) ?? []).sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
         for (const cand of ranked) {
-          if (validateEmployee(weekCtx, emp, cand.entries, weekRange).length === 0) {
+          if (validWeek(emp, cand.entries)) {
             return { entries: cand.entries, score: cand.score }
           }
         }
       }
       const fallback = weekDays.map(
-        (d): Entry => ({ employeeId: emp.id, date: d, kind: absenceKind(emp, d) ?? 'folga' }),
+        (d): Entry => offEntry(emp, d),
       )
       return { entries: fallback, score: score(emp, [], fallback, others) }
     }
@@ -467,10 +554,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
         for (const dept of depts) {
           const dr = rows.filter((r) => r.departmentId === dept)
           const byRow = dr.reduce((sum, r) => {
-            const elig = employees.filter((e) => avail(e) && e.departmentId === dept && (r.jobRoleId === null || e.jobRoleId === r.jobRoleId) && (e.allowedShiftIds.length === 0 || e.allowedShiftIds.includes(r.shiftId))).length
+            const elig = employees.filter((e) => avail(e) && canFill(e, dept, r.jobRoleId) && (e.allowedShiftIds.length === 0 || e.allowedShiftIds.includes(r.shiftId))).length
             return sum + Math.max(0, r.minCount - elig)
           }, 0)
-          const byDept = dr.reduce((sum, r) => sum + r.minCount, 0) - employees.filter((e) => avail(e) && e.departmentId === dept).length
+          const byDept = dr.reduce((sum, r) => sum + r.minCount, 0) - employees.filter((e) => avail(e) && canFill(e, dept, null)).length
           lb += Math.max(byRow, byDept, 0)
         }
       }
@@ -479,7 +566,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       for (const dept of new Set(ctx.coverages.map((c) => c.departmentId))) {
         const need = ctx.coverages.filter((c) => c.departmentId === dept).reduce((sum, c) => sum + c.minCount, 0)
         const cap = employees
-          .filter((e) => e.departmentId === dept)
+          .filter((e) => canFill(e, dept, null))
           .reduce((sum, e) => {
             const rule = selectRule(ctx.rules, ws, e.ruleId) as WorkRule
             const shifts = usableShifts(e, ctx.shifts, rule)
@@ -496,7 +583,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
         (sum, d) =>
           sum +
           peaksOn(ctx.peaks, d).reduce((acc, p) => {
-            const able = employees.filter((e) => e.departmentId === p.departmentId && !absenceKind(e, d) && !e.fixedDaysOff.includes(weekdayMon0(d)) && canCoverPeak(ctx, e, d, p)).length
+            const able = employees.filter((e) => canFill(e, p.departmentId, null) && !absenceKind(e, d) && !e.fixedDaysOff.includes(weekdayMon0(d)) && canCoverPeak(ctx, e, d, p)).length
             return acc + Math.max(0, p.minCount - able)
           }, 0),
         0,
@@ -509,8 +596,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     // Ordem determinística: menos opções primeiro; depois quem trabalhou MENOS domingos escolhe antes.
     // Quem escolhe primeiro vê o domingo descoberto e o assume (cobertura pesa mais que preferência);
     // assim, quem trabalhou o domingo anterior escolhe por último, com o domingo já coberto, e folga.
+    // o folguista de loja coberta escolhe por último: vê só a falta que sobrou
     const order = [...employees].sort(
       (a, b) =>
+        Number(floaterMode(a) === 'coberta') - Number(floaterMode(b) === 'coberta') ||
         patternsFor(a).length - patternsFor(b).length ||
         Number(workedPrevSunday.has(a.id)) - Number(workedPrevSunday.has(b.id)) ||
         (sundaysWorked.get(a.id) ?? 0) - (sundaysWorked.get(b.id) ?? 0) ||
@@ -581,7 +670,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
           iterations++
           const a = order[i] as Employee
           const b = order[j] as Employee
-          if (!deficitDepts.has(a.departmentId) && !deficitDepts.has(b.departmentId)) continue
+          if (!postsOf(a).some((p) => deficitDepts.has(p.departmentId)) && !postsOf(b).some((p) => deficitDepts.has(p.departmentId))) continue
           const ca = current.get(a.id)
           const cb = current.get(b.id)
           if (!ca || !cb) continue
@@ -647,10 +736,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const peaks = openPeaks(outside)
       search: for (const x of [...team].sort((m, n) => (sundayTurn.get(n.id) ?? 0) - (sundayTurn.get(m.id) ?? 0))) {
         const index = needIndex(x, need)
-        for (const pattern of patternsFor(x).filter((q) => q.includes(6))) {
+        for (const pattern of patternsFor(x).filter((q) => q.includes(6) && fixedMissing(x, q) === 0)) {
           if (budget-- <= 0) break search
           const entries = buildWeek(x, pattern, index, peaks)
-          if (!entries || validateEmployee(weekCtx, x, entries, weekRange).length > 0) continue
+          if (!entries || !validWeek(x, entries)) continue
           for (const e of team) current.delete(e.id)
           current.set(x.id, { entries, score: 0 })
           for (const e of team) if (e.id !== x.id) current.set(e.id, best(e, othersOf(e.id)))
@@ -665,11 +754,59 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       for (const [id, week] of bestTeam) current.set(id, week)
     }
 
+    // Folguista de loja coberta: as trocas acima (busca local, domingos) podem tê-lo deixado num dia livre
+    // que os colegas já cobrem. Esse dia volta a ser folga (folgar a mais nunca quebra regra; ainda assim valida).
+    for (const emp of order) {
+      if (floaterMode(emp) !== 'coberta') continue
+      const cur = current.get(emp.id)
+      if (!cur) continue
+      let entries = cur.entries
+      for (let i = 0; i < 7; i++) {
+        const mine = entries[i]
+        if (!mine || mine.kind !== 'trabalho' || emp.floater?.fixedHere.includes(i)) continue
+        const day = { rangeStart: mine.date, rangeEnd: mine.date }
+        const dayOthers = othersOf(emp.id).filter((e) => e.date === mine.date)
+        if (missingIn([...dayOthers, mine], day) < missingIn(dayOthers, day)) continue
+        const trimmed = entries.map((e, j) => (j === i ? offEntry(emp, e.date) : e))
+        if (validWeek(emp, trimmed)) entries = trimmed
+      }
+      if (entries !== cur.entries) current.set(emp.id, { entries, score: cur.score })
+    }
+
     for (const emp of order) generated.push(...(current.get(emp.id)?.entries ?? []))
+
+    for (const emp of employees) {
+      const f = emp.floater
+      if (!f) continue
+      const mine = current.get(emp.id)?.entries ?? []
+      const worked = mine.filter((e) => e.kind === 'trabalho').map((e) => weekdayMon0(e.date))
+      for (const i of f.fixedHere) {
+        const d = weekDays[i] as DateStr
+        if (worked.includes(i) || absenceKind(emp, d) || externalOn(emp, d)) continue
+        floaterWarnings.push({ code: 'FOLGUISTA_FIXO', employeeId: emp.id, date: d, message: `${emp.name} tem dia fixo nesta loja em ${dm(d)}, mas as regras não permitem escalá-lo nesse dia (veja jornada, descanso e domingos).` })
+      }
+      if (floaterMode(emp) === 'reservado') {
+        const rule = selectRule(ctx.rules, ws, emp.ruleId)
+        if (!rule) continue
+        const elsewhere = weekDays.filter((d) => externalOn(emp, d)).length
+        const free = weekDays.filter((d, i) => !worked.includes(i) && !absenceKind(emp, d) && !externalOn(emp, d) && !emp.fixedDaysOff.includes(i) && !f.fixedElsewhere.includes(i)).length
+        const reserved = Math.min(free, Math.max(0, rule.workDays - elsewhere - worked.length))
+        if (reserved > 0) {
+          const names = f.pendingStores?.[ws] ?? []
+          const who = names.length > 0 ? `${names.join(', ')} ainda não ${names.length > 1 ? 'têm' : 'tem'} escala` : 'As lojas cobertas ainda não têm escala'
+          floaterWarnings.push({
+            code: 'FOLGUISTA_RESERVADO',
+            employeeId: emp.id,
+            date: ws,
+            message: `${who} na semana de ${dm(ws)}: ${reserved} ${reserved > 1 ? 'dias' : 'dia'} de ${emp.name} ${reserved > 1 ? 'ficaram reservados' : 'ficou reservado'}. Gere ${names.length > 0 ? names.join(', ') : 'essas lojas'} e depois esta loja de novo.`,
+          })
+        }
+      }
+    }
   }
 
   const validation = validateSchedule(ctx, generated, range)
-  const warnings = [...config.warnings, ...validation.warnings]
+  const warnings = [...config.warnings, ...floaterWarnings, ...validation.warnings]
   const diagnostics: string[] = []
   const proof = proveInfeasible(ctx, range)
 

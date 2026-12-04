@@ -23,5 +23,6 @@
 - [x] **F8** Criação de usuários pelo app (Edge Function `create-user`) e proteção do último administrador (migration 8)
 - [x] **F9** Escala manual, mover/arrastar, pincel, incluir e retirar funcionário
 - [x] **F10** Dias e horários de pico (migration 9)
+- [x] **F11** Folguista entre lojas: dias fixos, só onde falta na loja coberta, origem completa depois, funções extras (migration 11)
 - [ ] **Pendente (humano)** Validação das regras pelo RH; projeto Supabase na nuvem; primeiro admin; deploy
 - [ ] **Melhorias futuras** logotipo enviado pela empresa (hoje: marca "JB" desenhada); inspeção visual da impressão em papel; e2e de ausências/transferência/feriados; divisão do bundle principal (~830 kB)

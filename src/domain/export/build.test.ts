@@ -42,6 +42,17 @@ describe('modelo semanal', () => {
     expect(allBody(d2.sections.flatMap((s) => s.tables)).flat().some((c) => c.text === 'FÉRIAS' && c.kind === 'vacation')).toBe(true)
   })
 
+  it('função do dia do folguista aparece na célula (sem reagrupar a pessoa)', () => {
+    const base = makeDataset(2, ...WEEK)
+    const entries = base.entries.map((e) => (e.employeeId === 'e00' && e.kind === 'trabalho' ? { ...e, departmentId: 'd-acou', jobRoleId: 'r-balc' } : e))
+    const ds2 = { ...base, entries, names: { ...base.names, role: { 'r-balc': 'Balconista' } } }
+    const rows = dataRows(buildDocument(ds2, baseOptions(...WEEK)).sections[0]!.tables[0]!)
+    const mine = rows.find((r) => r[0]?.text === 'Funcionário 01') as DocCell[]
+    expect(mine.slice(1, 8).filter((c) => c.kind === 'work').every((c) => c.sub === 'Balconista')).toBe(true)
+    const withBrk = dataRows(buildDocument(ds2, baseOptions(...WEEK, { showBreaks: true })).sections[0]!.tables[0]!)
+    expect((withBrk.find((r) => r[0]?.text === 'Funcionário 01') as DocCell[]).find((c) => c.kind === 'work')?.sub).toBe('Balconista · Int. 1h')
+  })
+
   it('agrupa por setor com linha de grupo e totais de horas por pessoa', () => {
     const doc = buildDocument(ds, baseOptions(...WEEK))
     const body = doc.sections[0]!.tables[0]!.body

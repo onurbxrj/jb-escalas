@@ -94,7 +94,8 @@ export const toPeak = (r: PeakRow): Peak => ({
   minCount: r.min_count,
 })
 
-export const toEntry = (r: ScheduleEntryRow): Entry => ({
+/** Entrada salva → motor. Com o cadastro da pessoa, recupera o posto do dia quando ele difere (folguista). */
+export const toEntry = (r: ScheduleEntryRow, home?: { department_id: string; job_role_id: string }): Entry => ({
   employeeId: r.employee_id,
   date: r.date,
   kind: r.kind as Entry['kind'],
@@ -103,4 +104,26 @@ export const toEntry = (r: ScheduleEntryRow): Entry => ({
   end: r.end_minutes ?? undefined,
   breakMinutes: r.break_minutes ?? undefined,
   note: r.note ?? undefined,
+  ...(home && r.kind === 'trabalho' && r.department_id && r.job_role_id && (r.department_id !== home.department_id || r.job_role_id !== home.job_role_id)
+    ? { departmentId: r.department_id, jobRoleId: r.job_role_id }
+    : {}),
 })
+
+/** Foto de cada pessoa na escala (nome, setor e função): o par mais frequente das entradas, não o posto de um dia. */
+export function snapshotsOf(rows: ScheduleEntryRow[]): Map<string, { name: string; departmentId: string | null; jobRoleId: string | null }> {
+  const counts = new Map<string, Map<string, { n: number; name: string; departmentId: string | null; jobRoleId: string | null }>>()
+  for (const r of rows) {
+    const byPair = counts.get(r.employee_id) ?? new Map()
+    counts.set(r.employee_id, byPair)
+    const key = `${r.department_id ?? ''}|${r.job_role_id ?? ''}`
+    const cur = byPair.get(key) ?? { n: 0, name: r.employee_name, departmentId: r.department_id, jobRoleId: r.job_role_id }
+    cur.n++
+    byPair.set(key, cur)
+  }
+  const out = new Map<string, { name: string; departmentId: string | null; jobRoleId: string | null }>()
+  for (const [id, byPair] of counts) {
+    const top = [...byPair.values()].sort((a, b) => b.n - a.n)[0]
+    if (top) out.set(id, { name: top.name, departmentId: top.departmentId, jobRoleId: top.jobRoleId })
+  }
+  return out
+}

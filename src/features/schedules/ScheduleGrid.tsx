@@ -22,6 +22,7 @@ const KIND_STYLE: Record<Entry['kind'], string> = {
   ferias: 'bg-info-soft text-info-fg',
   afastamento: 'bg-leave-soft text-leave-fg',
   indisponivel: 'bg-warn-soft text-warn-fg',
+  outra_loja: 'bg-away-soft text-away-fg',
 }
 
 const net = (e: Entry | undefined) =>
@@ -32,12 +33,13 @@ const net = (e: Entry | undefined) =>
 export const SHIFT_BAR = ['bg-shift-1', 'bg-shift-2', 'bg-shift-3', 'bg-shift-4']
 
 /** Texto principal e secundário da célula (a cor nunca é o único sinal). */
-function cellText(e: Entry | undefined, density: Density, shiftName?: string): { main: string; sub?: string } {
+function cellText(e: Entry | undefined, density: Density, shiftName?: string, post?: string): { main: string; sub?: string } {
   if (!e) return { main: '—' }
   switch (e.kind) {
     case 'trabalho': {
       const main = e.start !== undefined && e.end !== undefined ? `${formatHHMM(e.start)}–${formatHHMM(e.end)}` : 'Trabalho'
-      const sub = density === 'detailed' ? [shiftName, e.breakMinutes ? `int. ${formatDuration(e.breakMinutes)}` : ''].filter(Boolean).join(' · ') : undefined
+      // a função do dia (folguista em outra função) aparece em qualquer densidade
+      const sub = [post, ...(density === 'detailed' ? [shiftName, e.breakMinutes ? `int. ${formatDuration(e.breakMinutes)}` : ''] : [])].filter(Boolean).join(' · ') || undefined
       return { main, sub }
     }
     case 'folga':
@@ -48,14 +50,16 @@ function cellText(e: Entry | undefined, density: Density, shiftName?: string): {
       return { main: density === 'detailed' ? 'Afastamento' : 'Afast.' }
     case 'indisponivel':
       return { main: density === 'detailed' ? 'Indisponível' : 'Indisp.' }
+    case 'outra_loja':
+      return { main: 'Outra loja', sub: e.note }
   }
 }
 
 /** Nome acessível da célula: começa EXATAMENTE pelo que está na tela (WCAG 2.5.3) e completa com o contexto. */
-function describe(name: string, d: DateStr, e: Entry | undefined, conflicts: Violation[], density: Density, shiftName?: string) {
+function describe(name: string, d: DateStr, e: Entry | undefined, conflicts: Violation[], density: Density, shiftName?: string, post?: string) {
   const who = `${name}, ${WEEKDAY_SHORT[weekdayMon0(d)]} ${dm(d)}`
   if (!e) return `${who}: sem entrada`
-  const t = cellText(e, density, shiftName)
+  const t = cellText(e, density, shiftName, post)
   const shown = t.sub ? `${t.main} ${t.sub}` : t.main
   const extra =
     e.kind === 'trabalho'
@@ -71,6 +75,8 @@ interface CellProps {
   conflicts: Violation[]
   density: Density
   shiftName?: string
+  /** função do dia, quando diferente do cadastro */
+  post?: string
   /** classe da faixa de cor do turno */
   shiftBar?: string
   selected: boolean
@@ -81,11 +87,11 @@ interface CellProps {
   onDropAt?: (cell: CellRef) => void
 }
 
-const Cell = memo(function Cell({ employee, date, entry, conflicts, density, shiftName, shiftBar, selected, dirty, onSelect, onDragFrom, onDropAt }: CellProps) {
+const Cell = memo(function Cell({ employee, date, entry, conflicts, density, shiftName, post, shiftBar, selected, dirty, onSelect, onDragFrom, onDropAt }: CellProps) {
   const [over, setOver] = useState(false)
-  const t = cellText(entry, density, shiftName)
+  const t = cellText(entry, density, shiftName, post)
   const hasConflict = conflicts.length > 0
-  const tip = describe(employee.name, date, entry, conflicts, density, shiftName)
+  const tip = describe(employee.name, date, entry, conflicts, density, shiftName, post)
   const cls = `relative flex w-full flex-col items-center justify-center overflow-hidden rounded-control px-1.5 text-center leading-tight ${
     density === 'detailed' ? 'min-h-[52px] py-1.5 text-caption' : 'min-h-[34px] py-1 text-caption'
   } ${hasConflict ? 'bg-danger-soft text-danger-fg ring-2 ring-inset ring-danger' : entry ? KIND_STYLE[entry.kind] : 'text-muted'} ${selected || over ? 'outline outline-2 outline-offset-1 outline-info' : ''}`
@@ -139,6 +145,8 @@ export interface GridProps {
   collapsed: Set<string>
   onToggleDept: (dept: string) => void
   shiftNames: Map<string, string>
+  /** função do dia (folguista em outra função); ausente = a do cadastro */
+  postLabel?: (e: Entry) => string | undefined
   /** classe da faixa de cor por turno */
   shiftBars: Map<string, string>
   onCell?: (employeeId: string, date: DateStr) => void
@@ -283,6 +291,7 @@ export function ScheduleGrid(p: GridProps) {
                                 conflicts={conflictMap.get(`${emp.id}|${d}`) ?? []}
                                 density={p.density}
                                 shiftName={e?.shiftId ? p.shiftNames.get(e.shiftId) : undefined}
+                                post={e && e.kind === 'trabalho' ? p.postLabel?.(e) : undefined}
                                 shiftBar={e?.shiftId ? p.shiftBars.get(e.shiftId) : undefined}
                                 selected={p.selected?.employeeId === emp.id && p.selected.date === d}
                                 dirty={p.dirtyKeys?.has(`${emp.id}|${d}`) ?? false}
@@ -321,6 +330,7 @@ export function Legend({ shifts }: { shifts: { id: string; name: string; bar: st
     ['bg-info-soft', 'Férias'],
     ['bg-leave-soft', 'Afastamento'],
     ['bg-warn-soft', 'Indisponível / déficit de cobertura'],
+    ['bg-away-soft', 'Em outra loja'],
   ]
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-strong" aria-label="Legenda">

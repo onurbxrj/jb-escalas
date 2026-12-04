@@ -142,6 +142,7 @@ export function ScheduleEditorPage() {
   const s = data.schedule
   const editable = EDITABLE.includes(s.status)
   const dept = (x: string) => lookups.departments.find((d) => d.id === x)?.name ?? '—'
+  const roleName = (x: string) => lookups.roles.find((r) => r.id === x)?.name ?? '—'
   const shiftName = (x: string) => data.ctx.shifts.find((sh) => sh.id === x)?.name ?? '—'
   const missingTotal = validation.deficits.reduce((sum, d) => sum + d.missing, 0) + peakMissing(validation.peaks)
   const rulesPending = ((s.rules_snapshot as { rules?: { rhValidated?: boolean }[] } | null)?.rules ?? []).some((r) => !r.rhValidated)
@@ -298,6 +299,7 @@ export function ScheduleEditorPage() {
         today={todayInSaoPaulo()}
         holidays={holidayMap}
         deptName={dept}
+        roleName={roleName}
         storeName={storeName}
         storeSelect={lookups.stores.length > 1 ? { value: s.store_id, options: lookups.stores.filter((x) => x.active || x.id === s.store_id).map((x) => ({ id: x.id, name: x.name })), onChange: (v) => void switchStore(v) } : undefined}
         dirtyKeys={dirtyKeys}
