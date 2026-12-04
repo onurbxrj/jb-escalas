@@ -70,6 +70,8 @@ function dayCell(e: Entry | undefined, o: ExportOptions): DocCell {
       return { text: 'AFASTAMENTO', kind: 'leave', bold: true, align: 'center' }
     case 'indisponivel':
       return { text: 'INDISPONÍVEL', kind: 'unavailable', bold: true, align: 'center' }
+    case 'outra_loja':
+      return { text: 'EM OUTRA LOJA', sub: e.note, kind: 'away', bold: true, align: 'center' }
   }
 }
 
@@ -418,7 +420,7 @@ export function buildDocument(ds: ExportDataset, o: ExportOptions): ExportDocume
       { label: 'Regime', value: '5x2' },
     ],
     sections,
-    legend: o.model === 'gerencial' ? [] : legend,
+    legend: o.model === 'gerencial' ? [] : f.entries.some((e) => e.kind === 'outra_loja') ? [...legend, { label: 'Em outra loja', kind: 'away' as const }] : legend,
     statusLabel: statusUpper(ds.status),
     isApproved: approved,
     versionLabel: `Versão ${ds.version}`,

@@ -38,6 +38,8 @@
   --color-info-fg: #1d4ed8;
   --color-leave-soft: #ede9fe; /* afastamento */
   --color-leave-fg: #6d28d9;
+  --color-away-soft: #ccfbf1; /* em outra loja (folguista) */
+  --color-away-fg: #115e59;
 
   /* Turnos: faixa lateral da célula (por ordem de entrada); nunca é o único sinal */
   --color-shift-1: #eab308;

@@ -252,8 +252,13 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
 
   const shiftFits = (weekday: number, s: Shift) => shiftFitsDay(ctx, weekday, s)
 
-  const absenceKind = (emp: Employee, d: DateStr) =>
-    ctx.absences.find((a) => a.employeeId === emp.id && a.startDate <= d && d <= a.endDate)?.kind
+  const absenceOf = (emp: Employee, d: DateStr) => ctx.absences.find((a) => a.employeeId === emp.id && a.startDate <= d && d <= a.endDate)
+  const absenceKind = (emp: Employee, d: DateStr) => absenceOf(emp, d)?.kind
+  /** dia sem trabalho: ausência (com a observação, ex.: a loja) ou folga */
+  const offEntry = (emp: Employee, date: DateStr): Entry => {
+    const a = absenceOf(emp, date)
+    return a ? { employeeId: emp.id, date, kind: a.kind, ...(a.note && { note: a.note }) } : { employeeId: emp.id, date, kind: 'folga' }
+  }
 
   for (let ws = rangeStart; ws <= rangeEnd; ws = addDays(ws, 7)) {
     const weekDays = eachDay(ws, addDays(ws, 6))
@@ -304,7 +309,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       let prev = lastEntryBefore(emp.id)
       for (let i = 0; i < 7; i++) {
         const date = weekDays[i] as DateStr
-        const abs = absenceKind(emp, date)
+        
         if (pattern.includes(i)) {
           const prevEnd =
             prev && prev.kind === 'trabalho' && prev.end !== undefined ? prev.end : undefined
@@ -330,7 +335,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
           prev = workEntry(emp, date, chosen)
           out.push(prev)
         } else {
-          prev = { employeeId: emp.id, date, kind: abs ?? 'folga' }
+          prev = offEntry(emp, date)
           out.push(prev)
         }
       }
@@ -452,7 +457,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
         }
       }
       const fallback = weekDays.map(
-        (d): Entry => ({ employeeId: emp.id, date: d, kind: absenceKind(emp, d) ?? 'folga' }),
+        (d): Entry => offEntry(emp, d),
       )
       return { entries: fallback, score: score(emp, [], fallback, others) }
     }

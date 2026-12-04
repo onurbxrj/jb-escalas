@@ -17,6 +17,7 @@ const FILL: Partial<Record<CellKind, string>> = {
   vacation: '#dbeafe',
   leave: '#ede9fe',
   unavailable: '#ffedd5',
+  away: '#ccfbf1',
   conflict: '#fee2e2',
   group: '#ffffff',
   total: '#ffffff',

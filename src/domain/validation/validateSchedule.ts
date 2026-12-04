@@ -136,7 +136,8 @@ export function validateEmployee(
     byDate.set(e.date, e)
   }
   const absences = ctx.absences.filter((a) => a.employeeId === emp.id)
-  const absent = (d: DateStr) => absences.some((a) => a.startDate <= d && d <= a.endDate)
+  const absenceOn = (d: DateStr) => absences.find((a) => a.startDate <= d && d <= a.endDate)
+  const absent = (d: DateStr) => !!absenceOn(d)
   const isWork = (d: DateStr) => byDate.get(d)?.kind === 'trabalho'
   const eff = (d: DateStr) => {
     const e = byDate.get(d)
@@ -164,8 +165,9 @@ export function validateEmployee(
     if (!emp.active) {
       out.push({ code: 'INATIVO', employeeId: emp.id, date: d, message: `${emp.name} está inativo e não pode ser escalado.` })
     }
-    if (absent(d)) {
-      out.push({ code: 'AUSENCIA', employeeId: emp.id, date: d, message: `${emp.name} está em férias, afastado ou indisponível em ${dm(d)}.` })
+    const ab = absenceOn(d)
+    if (ab) {
+      out.push({ code: 'AUSENCIA', employeeId: emp.id, date: d, message: ab.kind === 'outra_loja' ? `${emp.name} está escalado em outra loja${ab.note ? ` (${ab.note})` : ''} em ${dm(d)}.` : `${emp.name} está em férias, afastado ou indisponível em ${dm(d)}.` })
     }
     if (emp.fixedDaysOff.includes(weekdayMon0(d))) {
       out.push({ code: 'FOLGA_FIXA', employeeId: emp.id, date: d, message: `${dm(d)} (${WEEKDAY_LABELS[weekdayMon0(d)]}) é folga fixa de ${emp.name}.` })

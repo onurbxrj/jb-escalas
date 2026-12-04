@@ -22,6 +22,7 @@ const KIND_STYLE: Record<Entry['kind'], string> = {
   ferias: 'bg-info-soft text-info-fg',
   afastamento: 'bg-leave-soft text-leave-fg',
   indisponivel: 'bg-warn-soft text-warn-fg',
+  outra_loja: 'bg-away-soft text-away-fg',
 }
 
 const net = (e: Entry | undefined) =>
@@ -48,6 +49,8 @@ function cellText(e: Entry | undefined, density: Density, shiftName?: string): {
       return { main: density === 'detailed' ? 'Afastamento' : 'Afast.' }
     case 'indisponivel':
       return { main: density === 'detailed' ? 'Indisponível' : 'Indisp.' }
+    case 'outra_loja':
+      return { main: 'Outra loja', sub: e.note }
   }
 }
 
@@ -321,6 +324,7 @@ export function Legend({ shifts }: { shifts: { id: string; name: string; bar: st
     ['bg-info-soft', 'Férias'],
     ['bg-leave-soft', 'Afastamento'],
     ['bg-warn-soft', 'Indisponível / déficit de cobertura'],
+    ['bg-away-soft', 'Em outra loja'],
   ]
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-strong" aria-label="Legenda">

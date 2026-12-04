@@ -51,7 +51,7 @@ export interface ExportOptions {
   maxDayColumns?: number
 }
 
-export type CellKind = 'work' | 'off' | 'vacation' | 'leave' | 'unavailable' | 'empty' | 'conflict' | 'group' | 'total'
+export type CellKind = 'work' | 'off' | 'vacation' | 'leave' | 'unavailable' | 'away' | 'empty' | 'conflict' | 'group' | 'total'
 
 export interface DocCell {
   text: string

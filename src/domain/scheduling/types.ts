@@ -48,13 +48,16 @@ export interface Employee {
   active: boolean
 }
 
-export type AbsenceKind = 'ferias' | 'afastamento' | 'indisponivel'
+/** 'outra_loja': dia em que o folguista está em outra loja (vem do cadastro, não da gaveta). */
+export type AbsenceKind = 'ferias' | 'afastamento' | 'indisponivel' | 'outra_loja'
 
 export interface Absence {
   employeeId: string
   kind: AbsenceKind
   startDate: DateStr
   endDate: DateStr
+  /** ex.: nome da loja em que a pessoa está */
+  note?: string
 }
 
 export interface Coverage {
@@ -92,7 +95,7 @@ export interface PeakCell {
   assigned: number
 }
 
-export type EntryKind = 'trabalho' | 'folga' | 'ferias' | 'afastamento' | 'indisponivel'
+export type EntryKind = 'trabalho' | 'folga' | 'ferias' | 'afastamento' | 'indisponivel' | 'outra_loja'
 
 export interface Entry {
   employeeId: string

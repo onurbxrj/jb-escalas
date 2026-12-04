@@ -111,6 +111,8 @@ export function ScheduleWorkspace(p: WorkspaceProps) {
   }
   const brushShifts = p.edit?.brushShifts ?? p.ctx.shifts
   const onCell = (employeeId: string, date: DateStr) => {
+    const here = p.entries.find((e) => e.employeeId === employeeId && e.date === date)
+    if (here?.kind === 'outra_loja') return toast.info(`Em outra loja${here.note ? ` (${here.note})` : ''}`, 'Este dia vem do cadastro do folguista. Para mudar, ajuste os dias fixos dele ou a escala da outra loja.')
     if (brush === 'select') return setSelected({ employeeId, date })
     const shift = brushShifts.find((s) => s.id === brush)
     if (brush !== 'folga' && !shift) return setBrush('select')

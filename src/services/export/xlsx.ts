@@ -17,12 +17,14 @@ const SITUATION: Record<Entry['kind'], string> = {
   ferias: 'Férias',
   afastamento: 'Afastamento',
   indisponivel: 'Indisponível',
+  outra_loja: 'Em outra loja',
 }
 const CELL_TEXT: Record<Exclude<Entry['kind'], 'trabalho'>, string> = {
   folga: 'FOLGA',
   ferias: 'FÉRIAS',
   afastamento: 'AFASTAMENTO',
   indisponivel: 'INDISPONÍVEL',
+  outra_loja: 'EM OUTRA LOJA',
 }
 
 const utc = (d: DateStr) => new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))))
@@ -69,6 +71,7 @@ function colorRules(ws: Worksheet, ref: string) {
       rule('FÉRIAS', 'FFDBEAFE', 2),
       rule('AFASTAMENTO', 'FFEDE9FE', 3),
       rule('INDISPON', 'FFFFEDD5', 4),
+      rule('EM OUTRA', 'FFCCFBF1', 5),
       rule(':', 'FFDCFCE7', 5),
     ],
   })

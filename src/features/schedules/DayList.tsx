@@ -6,7 +6,7 @@ import { formatHHMM } from '@/domain/calculations/time'
 import type { Entry, Violation } from '@/domain/scheduling/types'
 import type { GridEmployee } from './ScheduleGrid'
 
-const KIND_LABEL: Record<Entry['kind'], string> = { trabalho: 'Trabalho', folga: 'Folga', ferias: 'Férias', afastamento: 'Afastamento', indisponivel: 'Indisponível' }
+const KIND_LABEL: Record<Entry['kind'], string> = { trabalho: 'Trabalho', folga: 'Folga', ferias: 'Férias', afastamento: 'Afastamento', indisponivel: 'Indisponível', outra_loja: 'Em outra loja' }
 
 /** Escala no celular: um dia por vez, com quem trabalha primeiro (por entrada) e quem está fora depois. */
 export function DayList({
@@ -102,7 +102,7 @@ export function DayList({
                 <span className={`num block text-body ${isWork ? 'font-semibold' : 'text-muted-strong'}`}>
                   {isWork && entry.start !== undefined && entry.end !== undefined ? `${formatHHMM(entry.start)}–${formatHHMM(entry.end)}` : entry ? KIND_LABEL[entry.kind] : 'Sem lançamento'}
                 </span>{' '}
-                <span className="block text-caption text-muted-strong">{[isWork ? shift : undefined, dirtyKeys?.has(`${employee.id}|${day}`) ? 'não salvo' : undefined].filter(Boolean).join(' · ')}</span>
+                <span className="block text-caption text-muted-strong">{[isWork ? shift : entry?.kind === 'outra_loja' ? entry.note : undefined, dirtyKeys?.has(`${employee.id}|${day}`) ? 'não salvo' : undefined].filter(Boolean).join(' · ')}</span>
               </span>
               {onCell && <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />}
             </>

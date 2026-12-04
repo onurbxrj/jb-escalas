@@ -18,11 +18,10 @@ export const isMovable = (e: Entry | undefined): boolean => e?.kind === 'trabalh
 
 /** Lançamentos iniciais de uma pessoa: folga em todos os dias, exceto as ausências cadastradas. */
 export function employeeWeekEntries(emp: Employee, absences: Absence[], rangeStart: DateStr, rangeEnd: DateStr): Entry[] {
-  return eachDay(rangeStart, rangeEnd).map((date) => ({
-    employeeId: emp.id,
-    date,
-    kind: absences.find((a) => a.employeeId === emp.id && a.startDate <= date && date <= a.endDate)?.kind ?? 'folga',
-  }))
+  return eachDay(rangeStart, rangeEnd).map((date) => {
+    const a = absences.find((x) => x.employeeId === emp.id && x.startDate <= date && date <= x.endDate)
+    return a ? { employeeId: emp.id, date, kind: a.kind, ...(a.note && { note: a.note }) } : { employeeId: emp.id, date, kind: 'folga' }
+  })
 }
 
 /** Escala em branco, para montar à mão. Passa pela mesma validação das escalas geradas. */
