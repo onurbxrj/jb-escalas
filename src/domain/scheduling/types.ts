@@ -48,6 +48,14 @@ export interface Employee {
   active: boolean
   /** Folguista: como ele entra na escala DESTA loja. Ausente = funcionário comum. */
   floater?: FloaterPlan
+  /** Pares setor + função além do cadastro (ex.: Açougue/Balconista). O do cadastro vale sempre. */
+  roles?: Post[]
+}
+
+/** Posto: setor + função ocupados num dia. */
+export interface Post {
+  departmentId: string
+  jobRoleId: string
 }
 
 /** Plano do folguista para a loja que está sendo gerada (0=segunda … 6=domingo). */
@@ -123,6 +131,9 @@ export interface Entry {
   end?: number
   breakMinutes?: number
   note?: string
+  /** Posto do dia, só quando diferente do cadastro (folguista com funções extras). */
+  departmentId?: string
+  jobRoleId?: string
 }
 
 export type ViolationCode =
@@ -141,6 +152,7 @@ export type ViolationCode =
   | 'DOMINGO'
   | 'FOLGAS_NAO_CONSECUTIVAS'
   | 'SEM_REGRA'
+  | 'FUNCAO_NAO_HABILITADA'
 
 export interface Violation {
   code: ViolationCode

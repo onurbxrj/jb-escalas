@@ -13,6 +13,7 @@ import type {
   WorkRule,
 } from '../scheduling/types'
 import { computePeaks } from './peaks'
+import { holds, postFits, postOf } from '../scheduling/posts'
 
 /** O turno termina dentro do horário da loja? (dia sem horário cadastrado não é verificado) */
 export function fitsStoreHours(ctx: ScheduleContext, weekday: number, end: number): boolean {
@@ -179,6 +180,9 @@ export function validateEmployee(
     if (emp.fixedDaysOff.includes(weekdayMon0(d))) {
       out.push({ code: 'FOLGA_FIXA', employeeId: emp.id, date: d, message: `${dm(d)} (${WEEKDAY_LABELS[weekdayMon0(d)]}) é folga fixa de ${emp.name}.` })
     }
+    if (!holds(emp, postOf(emp, e))) {
+      out.push({ code: 'FUNCAO_NAO_HABILITADA', employeeId: emp.id, date: d, message: `${emp.name} não está habilitado para a função escolhida em ${dm(d)}.` })
+    }
     if (e.shiftId && !shiftById.has(e.shiftId)) {
       out.push({ code: 'TURNO_INEXISTENTE', employeeId: emp.id, date: d, message: `O turno de ${emp.name} em ${dm(d)} não existe nesta loja.` })
     } else if (e.shiftId && emp.allowedShiftIds.length > 0 && !emp.allowedShiftIds.includes(e.shiftId)) {
@@ -338,9 +342,8 @@ export function computeCoverage(
         return (
           !used.has(e.employeeId) &&
           emp !== undefined &&
-          emp.departmentId === row.departmentId &&
           e.shiftId === row.shiftId &&
-          (row.jobRoleId === null || emp.jobRoleId === row.jobRoleId)
+          postFits(postOf(emp, e), row.departmentId, row.jobRoleId)
         )
       })
       const taken = matches.slice(0, row.minCount)

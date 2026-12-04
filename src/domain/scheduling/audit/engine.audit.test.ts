@@ -136,8 +136,11 @@ describe('auditoria do motor — folguista (dias fixos, loja coberta, origem res
         if (!floaters.has(e.id)) return e
         const freeDays = R.shuffle([0, 1, 2, 3, 4, 5, 6].filter((d) => !e.fixedDaysOff.includes(d)))
         const nHere = R.int(0, 2)
+        // pares extras: qualquer setor da loja com função base ou sênior (nunca o do cadastro)
+        const pairs = ['peixaria', 'caixa'].flatMap((d) => ['base', 'senior'].map((j) => ({ departmentId: d, jobRoleId: j }))).filter((p) => !(p.departmentId === e.departmentId && p.jobRoleId === e.jobRoleId))
         return {
           ...e,
+          roles: R.shuffle(pairs).slice(0, R.int(0, 2)),
           floater: {
             here: R.chance(0.5) ? ('origem' as const) : ('coberta' as const),
             fixedHere: freeDays.slice(0, nHere).sort(),

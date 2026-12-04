@@ -10,6 +10,9 @@ const fromMs = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 export const plusDays = (d: string, n: number) => fromMs(toMs(d) + n * DAY)
 /** 0 = segunda … 6 = domingo */
 export const dow = (d: string) => (new Date(toMs(d)).getUTCDay() + 6) % 7
+/** posto do dia (setor, função): o gravado na entrada, senão o do cadastro */
+const postIn = (emp: { departmentId: string; jobRoleId: string }, e: Entry) => [e.departmentId ?? emp.departmentId, e.jobRoleId ?? emp.jobRoleId] as const
+
 export const days = (a: string, b: string) => {
   const out: string[] = []
   for (let d = a; d <= b; d = plusDays(d, 1)) out.push(d)
@@ -33,6 +36,12 @@ export function oracleViolations(input: GenerationInput, entries: Entry[], range
       byDate.set(e.date, e)
     }
     for (const d of range) if (!byDate.has(d)) v.push(`${emp.id} sem entrada em ${d}`)
+    for (const e of mine) {
+      if (e.kind !== 'trabalho') continue
+      const [dept, role] = postIn(emp, e)
+      const allowed = (dept === emp.departmentId && role === emp.jobRoleId) || (emp.roles ?? []).some((p) => p.departmentId === dept && p.jobRoleId === role)
+      if (!allowed) v.push(`${emp.id} em posto não habilitado (${dept}/${role}) em ${e.date}`)
+    }
 
     const hist = new Map(input.history.filter((h) => h.employeeId === emp.id).map((h) => [h.date, h]))
     const ext = new Map((input.external ?? []).filter((h) => h.employeeId === emp.id && h.kind === 'trabalho').map((h) => [h.date, h]))
@@ -106,7 +115,9 @@ export function oracleMissing(input: GenerationInput, entries: Entry[], rangeSta
     for (const r of rows) {
       const cands = entries.filter((e) => {
         const emp = empById.get(e.employeeId)
-        return e.date === d && e.kind === 'trabalho' && e.shiftId === r.shiftId && !used.has(e.employeeId) && emp?.departmentId === r.departmentId && (r.jobRoleId === null || emp.jobRoleId === r.jobRoleId)
+        if (!emp || e.date !== d || e.kind !== 'trabalho' || e.shiftId !== r.shiftId || used.has(e.employeeId)) return false
+        const [dept, role] = postIn(emp, e)
+        return dept === r.departmentId && (r.jobRoleId === null || role === r.jobRoleId)
       })
       const take = cands.slice(0, r.minCount)
       take.forEach((t) => used.add(t.employeeId))
@@ -126,9 +137,9 @@ export function oraclePeakMissing(input: GenerationInput, entries: Entry[], rang
       if (!applies) continue
       let present = 0
       for (const emp of input.employees) {
-        if (emp.departmentId !== p.departmentId || !emp.active) continue
+        if (!emp.active) continue
         const e = entries.find((x) => x.employeeId === emp.id && x.date === d)
-        if (e && e.kind === 'trabalho' && e.start !== undefined && e.end !== undefined && !(e.start > p.start) && !(e.end < p.end)) present++
+        if (e && postIn(emp, e)[0] === p.departmentId && e.kind === 'trabalho' && e.start !== undefined && e.end !== undefined && !(e.start > p.start) && !(e.end < p.end)) present++
       }
       if (present < p.minCount) missing += p.minCount - present
     }
