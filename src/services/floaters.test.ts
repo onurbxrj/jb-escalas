@@ -57,6 +57,15 @@ describe('folguista: plano por loja a partir do floater_context', () => {
     expect(r.external.map((e) => e.date)).toEqual(['2026-12-10'])
   })
 
+  it('de férias, o dia fixo em outra loja não vira "Em outra loja" (vale a férias)', () => {
+    const vac = { absences: [{ employee_id: 'w', kind: 'ferias', start_date: '2026-12-07', end_date: '2026-12-20' }] }
+    const three = ctx({ ...vac, stores: [...ctx().stores, { id: 'c', name: 'C' }] })
+    three.floaters[0]!.cover_store_ids = ['vk', 'c']
+    const r = applyFloaters(three, 'c', RANGE)
+    expect(r.absences.filter((a) => a.kind === 'outra_loja')).toEqual([])
+    expect(r.absences).toContainEqual({ employeeId: 'w', kind: 'ferias', startDate: '2026-12-07', endDate: '2026-12-20' })
+  })
+
   it('férias do folguista chegam à loja coberta', () => {
     const r = applyFloaters(ctx({ absences: [{ employee_id: 'w', kind: 'ferias', start_date: '2026-12-07', end_date: '2026-12-20' }] }), 'vk', RANGE)
     expect(r.absences).toContainEqual({ employeeId: 'w', kind: 'ferias', startDate: '2026-12-07', endDate: '2026-12-20' })

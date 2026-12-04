@@ -100,9 +100,11 @@ export function applyFloaters(c: FloaterContext, storeId: string, range: { start
     // dias em outra loja dentro do intervalo: o trabalho lançado lá, senão o dia fixo de lá
     const awayOn = new Map<DateStr, string>()
     for (const m of mine) if (m.entry.date >= range.start && m.entry.date <= range.end) awayOn.set(m.entry.date, storeName(m.store))
+    // de férias/afastado, o dia fixo de lá não acontece: vale a ausência do cadastro
+    const absentOn = (d: DateStr) => c.absences.some((a) => a.employee_id === f.id && a.start_date <= d && d <= a.end_date)
     for (const d of eachDay(range.start, range.end)) {
       const fixed = f.fixed.find((x) => x.weekday === weekdayMon0(d) && x.store_id !== storeId)
-      if (fixed && !awayOn.has(d)) awayOn.set(d, storeName(fixed.store_id))
+      if (fixed && !awayOn.has(d) && !absentOn(d)) awayOn.set(d, storeName(fixed.store_id))
     }
     for (const [d, name] of [...awayOn].sort(([a], [b]) => a.localeCompare(b))) absences.push({ employeeId: f.id, kind: 'outra_loja', startDate: d, endDate: d, note: name })
     // na loja coberta, o cadastro de ausências da pessoa não é visível: vem daqui
