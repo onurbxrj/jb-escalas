@@ -153,6 +153,37 @@ export const replacePeaks = async (storeId: string, peaks: Peak[]) =>
     }),
   )
 
+/** Configuração de folguista (lojas cobertas, dias fixos e funções extras). */
+export interface FloaterConfig {
+  storeIds: string[]
+  fixed: { weekday: number; storeId: string }[]
+  roles: { departmentId: string; jobRoleId: string }[]
+}
+export async function getFloater(employeeId: string): Promise<FloaterConfig> {
+  const [stores, fixed, roles] = await Promise.all([
+    supabase.from('employee_cover_stores').select('store_id').eq('employee_id', employeeId).then(unwrap),
+    supabase.from('employee_fixed_days').select('weekday, store_id').eq('employee_id', employeeId).order('weekday').then(unwrap),
+    supabase.from('employee_extra_roles').select('department_id, job_role_id').eq('employee_id', employeeId).then(unwrap),
+  ])
+  return {
+    storeIds: stores.map((s) => s.store_id),
+    fixed: fixed.map((f) => ({ weekday: f.weekday, storeId: f.store_id })),
+    roles: roles.map((r) => ({ departmentId: r.department_id, jobRoleId: r.job_role_id })),
+  }
+}
+/** Grava tudo de uma vez (só administrador). */
+export const setFloater = async (employeeId: string, v: FloaterConfig) =>
+  unwrap(
+    await supabase.rpc('set_floater', {
+      p_employee: employeeId,
+      p_stores: v.storeIds,
+      p_fixed: v.fixed.map((f) => ({ weekday: f.weekday, store_id: f.storeId })),
+      p_roles: v.roles.map((r) => ({ department_id: r.departmentId, job_role_id: r.jobRoleId })),
+    }),
+  )
+/** Funcionários que são folguistas (para selos nas listas). */
+export const listFloaterIds = async () => new Set(unwrap(await supabase.from('employee_cover_stores').select('employee_id')).map((r) => r.employee_id))
+
 export const listCoverage = async (storeId: string) =>
   unwrap(await supabase.from('coverage_requirements').select('*').eq('store_id', storeId))
 
