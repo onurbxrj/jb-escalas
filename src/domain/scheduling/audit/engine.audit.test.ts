@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { generateSchedule } from '../engine'
 import { makeRule, makeShift } from '../fixtures'
 import type { Employee, GenerationInput } from '../types'
-import { days, dow, oracleMissing, oraclePeakMissing, oracleViolations, plusDays } from './oracle'
+import { days, dow, oracleFloaterViolations, oracleMissing, oraclePeakMissing, oracleViolations, plusDays } from './oracle'
 import { START, peaksFrom, plantedScenario, randomScenario, rng, withRandomPeaks } from './scenarios'
 
 const report: string[] = []
@@ -118,6 +118,53 @@ describe('auditoria do motor — trabalho em outra loja (folguista)', () => {
       if (problems.length) failures.push(`${s.label} ext=${input.external.length}: ${problems.slice(0, 3).join(' | ')}`)
     }
     log(`outra loja aleatórios: pior tempo ${worst.toFixed(0)} ms`)
+    failures.forEach((f) => log('  FALHA ' + f))
+    expect(failures).toEqual([])
+  })
+})
+
+describe('auditoria do motor — folguista (dias fixos, loja coberta, origem reservada)', () => {
+  it('regras do folguista e regras obrigatórias, somando o trabalho em outra loja', () => {
+    const R = rng(9393)
+    const failures: string[] = []
+    let worst = 0
+    for (let i = 0; i < 100; i++) {
+      const s = randomScenario(R, i)
+      const weeks = days(s.input.periodStart, s.input.periodEnd).filter((d) => dow(d) === 0)
+      const floaters = new Set(s.input.employees.filter(() => R.chance(0.3)).map((e) => e.id))
+      const employees: Employee[] = s.input.employees.map((e) => {
+        if (!floaters.has(e.id)) return e
+        const freeDays = R.shuffle([0, 1, 2, 3, 4, 5, 6].filter((d) => !e.fixedDaysOff.includes(d)))
+        const nHere = R.int(0, 2)
+        return {
+          ...e,
+          floater: {
+            here: R.chance(0.5) ? ('origem' as const) : ('coberta' as const),
+            fixedHere: freeDays.slice(0, nHere).sort(),
+            fixedElsewhere: R.chance(0.4) ? freeDays.slice(nHere, nHere + 1) : [],
+            completeWeeks: weeks.filter(() => R.chance(0.5)),
+          },
+        }
+      })
+      // trabalho em outra loja: só para folguistas, fora dos fixos daqui, e válido por si só
+      const shifts = s.input.shifts
+      const external = employees.filter((e) => e.floater).flatMap((e) =>
+        days(s.input.periodStart, s.input.periodEnd)
+          .filter((d) => !e.floater?.fixedHere.includes(dow(d)) && R.chance(0.3))
+          .map((date) => {
+            const sh = R.pick(shifts)
+            return { employeeId: e.id, date, kind: 'trabalho' as const, shiftId: 'outra', start: sh.start, end: sh.end, breakMinutes: sh.breakMinutes }
+          }),
+      )
+      const allOff = employees.flatMap((e) => days(s.input.periodStart, s.input.periodEnd).map((date) => ({ employeeId: e.id, date, kind: 'folga' as const })))
+      const bad = new Set(oracleViolations({ ...s.input, employees, external }, allOff, s.input.periodStart, s.input.periodEnd, s.rule).map((v) => v.split(' ')[0]))
+      const input = { ...s.input, employees, external: external.filter((x) => !bad.has(x.employeeId)) }
+      const { r, ms, problems } = checkInvariants(input, s.rule)
+      worst = Math.max(worst, ms)
+      if (r.status !== 'config_invalida') problems.push(...oracleFloaterViolations(input, r.entries, r.warnings, r.rangeStart, r.rangeEnd))
+      if (problems.length) failures.push(`${s.label} folguistas=${floaters.size} ext=${input.external.length}: ${problems.slice(0, 3).join(' | ')}`)
+    }
+    log(`folguista aleatórios: pior tempo ${worst.toFixed(0)} ms`)
     failures.forEach((f) => log('  FALHA ' + f))
     expect(failures).toEqual([])
   })

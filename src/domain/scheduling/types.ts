@@ -46,6 +46,22 @@ export interface Employee {
   defaultShiftId: string | null
   ruleId: string | null
   active: boolean
+  /** Folguista: como ele entra na escala DESTA loja. Ausente = funcionário comum. */
+  floater?: FloaterPlan
+}
+
+/** Plano do folguista para a loja que está sendo gerada (0=segunda … 6=domingo). */
+export interface FloaterPlan {
+  /** 'origem': loja do cadastro; 'coberta': loja em que ele cobre folgas. */
+  here: 'origem' | 'coberta'
+  /** Dias fixos nesta loja: sempre escalados (salvo regra, que vira aviso). */
+  fixedHere: number[]
+  /** Dias fixos em outra loja: indisponíveis aqui. */
+  fixedElsewhere: number[]
+  /** Só na origem: semanas (segunda) em que todas as lojas cobertas já têm escala; nelas a origem completa a jornada. */
+  completeWeeks: DateStr[]
+  /** Só na origem: lojas cobertas ainda sem escala, por semana (para o aviso). */
+  pendingStores?: Record<DateStr, string[]>
 }
 
 /** 'outra_loja': dia em que o folguista está em outra loja (vem do cadastro, não da gaveta). */

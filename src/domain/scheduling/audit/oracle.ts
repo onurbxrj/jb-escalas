@@ -2,7 +2,7 @@
  * Oráculo INDEPENDENTE para auditar o motor: reimplementa as regras obrigatórias do zero,
  * sem reutilizar o validador do motor (um erro compartilhado passaria despercebido).
  */
-import type { Entry, GenerationInput, WorkRule } from '../types'
+import type { Entry, GenerationInput, Warning, WorkRule } from '../types'
 
 const DAY = 86_400_000
 const toMs = (d: string) => Date.parse(`${d}T00:00:00Z`)
@@ -134,4 +134,38 @@ export function oraclePeakMissing(input: GenerationInput, entries: Entry[], rang
     }
   }
   return missing
+}
+
+/**
+ * Regras do folguista, conferidas do zero:
+ *  - dia fixo em outra loja nunca é trabalhado aqui;
+ *  - na origem com a semana reservada, só trabalha nos dias fixos da origem;
+ *  - em loja coberta, dia livre trabalhado precisa ter falta (cobertura ou pico) sem ele;
+ *  - dia fixo daqui é trabalhado, salvo ausência, trabalho em outra loja ou aviso FOLGUISTA_FIXO na data.
+ */
+export function oracleFloaterViolations(input: GenerationInput, entries: Entry[], warnings: Warning[], rangeStart: string, rangeEnd: string): string[] {
+  const v: string[] = []
+  for (const emp of input.employees) {
+    const f = emp.floater
+    if (!f || !emp.active) continue
+    for (const d of days(rangeStart, rangeEnd)) {
+      const wd = dow(d)
+      const weekStart = plusDays(d, -wd)
+      const worked = entries.some((e) => e.employeeId === emp.id && e.date === d && e.kind === 'trabalho')
+      const fixedHere = f.fixedHere.includes(wd)
+      if (worked && f.fixedElsewhere.includes(wd)) v.push(`${emp.id} trabalhou aqui em ${d}, dia fixo em outra loja`)
+      if (worked && !fixedHere && f.here === 'origem' && !f.completeWeeks.includes(weekStart)) v.push(`${emp.id} usou em ${d} um dia reservado às lojas cobertas`)
+      if (worked && !fixedHere && f.here === 'coberta') {
+        const without = entries.filter((e) => !(e.employeeId === emp.id && e.date === d))
+        if (oracleMissing(input, without, d, d) + oraclePeakMissing(input, without, d, d) === 0) v.push(`${emp.id} trabalhou em ${d} na loja coberta sem falta de gente`)
+      }
+      if (!worked && fixedHere) {
+        const away = (input.absences ?? []).some((a) => a.employeeId === emp.id && a.startDate <= d && d <= a.endDate)
+        const elsewhere = (input.external ?? []).some((x) => x.employeeId === emp.id && x.date === d && x.kind === 'trabalho')
+        const warned = warnings.some((w) => w.code === 'FOLGUISTA_FIXO' && w.employeeId === emp.id && w.date === d)
+        if (!away && !elsewhere && !warned) v.push(`${emp.id} faltou ao dia fixo ${d} sem aviso`)
+      }
+    }
+  }
+  return v
 }

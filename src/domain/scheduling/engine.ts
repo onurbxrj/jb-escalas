@@ -36,6 +36,8 @@ const SCORE_SUNDAY = 300
 const SCORE_SUNDAY_CONSECUTIVE = 2_500
 const SCORE_PREFERENCE = 30
 const SCORE_IDLE_DAY = 5
+/** Folguista numa loja coberta: cada dia livre trabalhado sem reduzir falta (mais que preferência e domingos, menos que falta). */
+const SCORE_FLOATER_IDLE = 5_000
 
 const byNameId = (a: Employee, b: Employee) =>
   a.name.localeCompare(b.name, 'pt-BR') || a.id.localeCompare(b.id)
@@ -264,6 +266,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     return a ? { employeeId: emp.id, date, kind: a.kind, ...(a.note && { note: a.note }) } : { employeeId: emp.id, date, kind: 'folga' }
   }
 
+  const floaterWarnings: Warning[] = []
   for (let ws = rangeStart; ws <= rangeEnd; ws = addDays(ws, 7)) {
     const weekDays = eachDay(ws, addDays(ws, 6))
     const weekRange: DateRange = { rangeStart: ws, rangeEnd: addDays(ws, 6) }
@@ -381,6 +384,17 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       return out
     }
 
+    /** 'coberta': só onde falta gente; 'reservado': origem antes das lojas cobertas terem escala; 'normal': regra de sempre. */
+    const floaterMode = (emp: Employee): 'normal' | 'coberta' | 'reservado' => {
+      const f = emp.floater
+      if (!f) return 'normal'
+      if (f.here === 'coberta') return 'coberta'
+      return f.completeWeeks.includes(ws) ? 'normal' : 'reservado'
+    }
+    /** dias fixos nesta loja que o padrão deixou de fora (0 = cumpre todos) */
+    const fixedMissing = (emp: Employee, pattern: number[]) =>
+      (emp.floater?.fixedHere ?? []).filter((i) => !pattern.includes(i) && !absenceKind(emp, weekDays[i] as DateStr) && !externalOn(emp, weekDays[i] as DateStr)).length
+
     const patternCache = new Map<string, number[][]>()
     const patternsFor = (emp: Employee): number[][] => {
       const cached = patternCache.get(emp.id)
@@ -388,12 +402,14 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const rule = selectRule(ctx.rules, ws, emp.ruleId) as WorkRule
       const avail = weekDays
         .map((d, i) => ({ d, i }))
-        .filter(({ d, i }) => !absenceKind(emp, d) && !emp.fixedDaysOff.includes(i) && !externalOn(emp, d))
+        .filter(({ d, i }) => !absenceKind(emp, d) && !emp.fixedDaysOff.includes(i) && !externalOn(emp, d) && !emp.floater?.fixedElsewhere.includes(i))
         .map(({ i }) => i)
       // dias já trabalhados em outra loja saem do limite da semana
       const elsewhere = weekDays.filter((d) => externalOn(emp, d)).length
+      // origem sem a semana liberada: só os dias fixos (os livres ficam reservados para as lojas cobertas)
+      const days = floaterMode(emp) === 'reservado' ? avail.filter((i) => emp.floater?.fixedHere.includes(i)) : avail
       const out: number[][] = []
-      for (let k = Math.min(Math.max(0, rule.workDays - elsewhere), avail.length); k >= 0; k--) out.push(...combinations(avail, k))
+      for (let k = Math.min(Math.max(0, rule.workDays - elsewhere), days.length); k >= 0; k--) out.push(...combinations(days, k))
       patternCache.set(emp.id, out)
       return out
     }
@@ -433,7 +449,16 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const missing = missingIn([...others, ...entries], weekRange)
       // sem domingo no padrão a vez não conta: evita recalcular a cobertura dos colegas
       const needSunday = pattern.includes(6) && sundayNeeded(emp, computeCoverage(weekCtx, others, { rangeStart: sunday, rangeEnd: sunday }).deficits, openPeaks(others))
-      return -missing * SCORE_DEFICIT + personal(emp, pattern, needSunday)
+      let idle = 0
+      if (floaterMode(emp) === 'coberta') {
+        for (const mine of entries) {
+          if (mine.kind !== 'trabalho' || emp.floater?.fixedHere.includes(weekdayMon0(mine.date))) continue
+          const day = { rangeStart: mine.date, rangeEnd: mine.date }
+          const dayOthers = others.filter((e) => e.date === mine.date)
+          if (missingIn([...dayOthers, mine], day) >= missingIn(dayOthers, day)) idle++
+        }
+      }
+      return -missing * SCORE_DEFICIT - idle * SCORE_FLOATER_IDLE + personal(emp, pattern, needSunday)
     }
 
     /**
@@ -452,8 +477,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
         missingIn(list, { rangeStart: day, rangeEnd: day })
       const without = weekDays.map((d) => missOf(d, byDay.get(d) ?? []))
       const withShift = new Map<string, number>()
+      const coberta = floaterMode(emp) === 'coberta'
       return (pattern: number[], entries: Entry[]): number => {
         let missing = 0
+        let idle = 0
         for (let i = 0; i < 7; i++) {
           const d = weekDays[i] as DateStr
           const mine = entries[i]
@@ -468,8 +495,9 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
             withShift.set(k, m)
           }
           missing += m
+          if (coberta && m >= (without[i] as number) && !emp.floater?.fixedHere.includes(i)) idle++
         }
-        return -missing * SCORE_DEFICIT + personal(emp, pattern, needSunday)
+        return -missing * SCORE_DEFICIT - idle * SCORE_FLOATER_IDLE + personal(emp, pattern, needSunday)
       }
     }
 
@@ -481,15 +509,20 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const peaks = openPeaks(others)
       const fast = fastScorer(emp, others, sundayNeeded(emp, othersDeficits, peaks))
       const need = needIndex(emp, othersDeficits)
+      // grupos: primeiro os padrões que cumprem os dias fixos do folguista; depois mais dias trabalhados
+      // (na loja coberta não: lá os dias valem só pela falta que cobrem, já na pontuação)
+      const sized = floaterMode(emp) !== 'coberta'
+      const groupOf = (pattern: number[]) => fixedMissing(emp, pattern) * 8 - (sized ? pattern.length : 0)
       const bySize = new Map<number, { entries: Entry[]; score: number; key: string }[]>()
       for (const pattern of patternsFor(emp)) {
         const entries = buildWeek(emp, pattern, need, peaks)
         if (!entries) continue
-        const list = bySize.get(pattern.length) ?? []
+        const g = groupOf(pattern)
+        const list = bySize.get(g) ?? []
         list.push({ entries, score: fast(pattern, entries), key: pattern.join('') })
-        bySize.set(pattern.length, list)
+        bySize.set(g, list)
       }
-      for (const size of [...bySize.keys()].sort((a, b) => b - a)) {
+      for (const size of [...bySize.keys()].sort((a, b) => a - b)) {
         const ranked = (bySize.get(size) ?? []).sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
         for (const cand of ranked) {
           if (validWeek(emp, cand.entries)) {
@@ -555,8 +588,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     // Ordem determinística: menos opções primeiro; depois quem trabalhou MENOS domingos escolhe antes.
     // Quem escolhe primeiro vê o domingo descoberto e o assume (cobertura pesa mais que preferência);
     // assim, quem trabalhou o domingo anterior escolhe por último, com o domingo já coberto, e folga.
+    // o folguista de loja coberta escolhe por último: vê só a falta que sobrou
     const order = [...employees].sort(
       (a, b) =>
+        Number(floaterMode(a) === 'coberta') - Number(floaterMode(b) === 'coberta') ||
         patternsFor(a).length - patternsFor(b).length ||
         Number(workedPrevSunday.has(a.id)) - Number(workedPrevSunday.has(b.id)) ||
         (sundaysWorked.get(a.id) ?? 0) - (sundaysWorked.get(b.id) ?? 0) ||
@@ -693,7 +728,7 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       const peaks = openPeaks(outside)
       search: for (const x of [...team].sort((m, n) => (sundayTurn.get(n.id) ?? 0) - (sundayTurn.get(m.id) ?? 0))) {
         const index = needIndex(x, need)
-        for (const pattern of patternsFor(x).filter((q) => q.includes(6))) {
+        for (const pattern of patternsFor(x).filter((q) => q.includes(6) && fixedMissing(x, q) === 0)) {
           if (budget-- <= 0) break search
           const entries = buildWeek(x, pattern, index, peaks)
           if (!entries || !validWeek(x, entries)) continue
@@ -711,11 +746,59 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
       for (const [id, week] of bestTeam) current.set(id, week)
     }
 
+    // Folguista de loja coberta: as trocas acima (busca local, domingos) podem tê-lo deixado num dia livre
+    // que os colegas já cobrem. Esse dia volta a ser folga (folgar a mais nunca quebra regra; ainda assim valida).
+    for (const emp of order) {
+      if (floaterMode(emp) !== 'coberta') continue
+      const cur = current.get(emp.id)
+      if (!cur) continue
+      let entries = cur.entries
+      for (let i = 0; i < 7; i++) {
+        const mine = entries[i]
+        if (!mine || mine.kind !== 'trabalho' || emp.floater?.fixedHere.includes(i)) continue
+        const day = { rangeStart: mine.date, rangeEnd: mine.date }
+        const dayOthers = othersOf(emp.id).filter((e) => e.date === mine.date)
+        if (missingIn([...dayOthers, mine], day) < missingIn(dayOthers, day)) continue
+        const trimmed = entries.map((e, j) => (j === i ? offEntry(emp, e.date) : e))
+        if (validWeek(emp, trimmed)) entries = trimmed
+      }
+      if (entries !== cur.entries) current.set(emp.id, { entries, score: cur.score })
+    }
+
     for (const emp of order) generated.push(...(current.get(emp.id)?.entries ?? []))
+
+    for (const emp of employees) {
+      const f = emp.floater
+      if (!f) continue
+      const mine = current.get(emp.id)?.entries ?? []
+      const worked = mine.filter((e) => e.kind === 'trabalho').map((e) => weekdayMon0(e.date))
+      for (const i of f.fixedHere) {
+        const d = weekDays[i] as DateStr
+        if (worked.includes(i) || absenceKind(emp, d) || externalOn(emp, d)) continue
+        floaterWarnings.push({ code: 'FOLGUISTA_FIXO', employeeId: emp.id, date: d, message: `${emp.name} tem dia fixo nesta loja em ${dm(d)}, mas as regras não permitem escalá-lo nesse dia (veja jornada, descanso e domingos).` })
+      }
+      if (floaterMode(emp) === 'reservado') {
+        const rule = selectRule(ctx.rules, ws, emp.ruleId)
+        if (!rule) continue
+        const elsewhere = weekDays.filter((d) => externalOn(emp, d)).length
+        const free = weekDays.filter((d, i) => !worked.includes(i) && !absenceKind(emp, d) && !externalOn(emp, d) && !emp.fixedDaysOff.includes(i) && !f.fixedElsewhere.includes(i)).length
+        const reserved = Math.min(free, Math.max(0, rule.workDays - elsewhere - worked.length))
+        if (reserved > 0) {
+          const names = f.pendingStores?.[ws] ?? []
+          const who = names.length > 0 ? `${names.join(', ')} ainda não ${names.length > 1 ? 'têm' : 'tem'} escala` : 'As lojas cobertas ainda não têm escala'
+          floaterWarnings.push({
+            code: 'FOLGUISTA_RESERVADO',
+            employeeId: emp.id,
+            date: ws,
+            message: `${who} na semana de ${dm(ws)}: ${reserved} ${reserved > 1 ? 'dias' : 'dia'} de ${emp.name} ${reserved > 1 ? 'ficaram reservados' : 'ficou reservado'}. Gere ${names.length > 0 ? names.join(', ') : 'essas lojas'} e depois esta loja de novo.`,
+          })
+        }
+      }
+    }
   }
 
   const validation = validateSchedule(ctx, generated, range)
-  const warnings = [...config.warnings, ...validation.warnings]
+  const warnings = [...config.warnings, ...floaterWarnings, ...validation.warnings]
   const diagnostics: string[] = []
   const proof = proveInfeasible(ctx, range)
 

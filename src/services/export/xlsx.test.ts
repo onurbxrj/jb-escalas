@@ -23,7 +23,8 @@ async function roundTrip(n: number, from: string, to: string, over = {}) {
   return { ds, opts, wb: re }
 }
 
-describe('Excel (.xlsx) — arquivo real e editável', () => {
+// o 1º teste paga a carga a frio do exceljs; com a suíte inteira em paralelo passa dos 5 s padrão
+describe('Excel (.xlsx) — arquivo real e editável', { timeout: 30_000 }, () => {
   it('abas Escala, Detalhado, Resumo e Cobertura', async () => {
     const { wb } = await roundTrip(6, ...WEEK)
     expect(wb.worksheets.map((w) => w.name)).toEqual(['Escala', 'Detalhado', 'Resumo', 'Cobertura'])
