@@ -1,6 +1,7 @@
 import { WEEKDAY_LABELS, eachDay, weekdayMon0 } from '../calculations/dates'
 import type { DateStr } from '../calculations/dates'
 import { postOf } from '../scheduling/posts'
+import { openDaysOnly } from './closedDays'
 import type { Entry, Peak, PeakCell, ScheduleContext, Shift, StoreHour } from '../scheduling/types'
 
 /** Picos que valem na data: os da data específica substituem os recorrentes do mesmo setor. */
@@ -17,12 +18,13 @@ export const coversPeak = (start: number, end: number, p: Pick<Peak, 'start' | '
 
 /** Atendimento dos picos por data (necessário x de turno durante a janela inteira). */
 export function computePeaks(ctx: ScheduleContext, entries: Entry[], range: { rangeStart: DateStr; rangeEnd: DateStr }): PeakCell[] {
-  if (!ctx.peaks || ctx.peaks.length === 0) return []
+  const peaks = openDaysOnly(ctx).peaks
+  if (!peaks || peaks.length === 0) return []
   const empById = new Map(ctx.employees.map((e) => [e.id, e]))
   const shifts = new Map(ctx.shifts.map((s) => [s.id, s]))
   const out: PeakCell[] = []
   for (const date of eachDay(range.rangeStart, range.rangeEnd)) {
-    for (const p of peaksOn(ctx.peaks, date)) {
+    for (const p of peaksOn(peaks, date)) {
       const people = new Set<string>()
       for (const e of entries) {
         const emp = empById.get(e.employeeId)

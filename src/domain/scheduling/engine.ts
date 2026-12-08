@@ -10,6 +10,7 @@ import {
 } from '../validation/validateSchedule'
 import type { DateRange } from '../validation/validateSchedule'
 import { computePeaks, coversPeak, peakMissing, peaksOn } from '../validation/peaks'
+import { closedDayWarnings, openDaysOnly } from '../validation/closedDays'
 import { canFill, postFits, postsOf, withPost } from './posts'
 import type {
   Deficit,
@@ -219,7 +220,8 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
   const maxIterations = input.maxIterations ?? DEFAULT_MAX_ITERATIONS
 
   const employees = input.employees.filter((e) => e.active).sort(byNameId)
-  const ctx: ScheduleContext = {
+  // cobertura e pico de dia em que a loja fecha não valem (aviso abaixo)
+  const ctx: ScheduleContext = openDaysOnly({
     employees,
     shifts: input.shifts,
     rules: input.rules,
@@ -229,9 +231,10 @@ export function generateSchedule(input: GenerationInput): GenerationResult {
     storeHours: input.storeHours,
     peaks: input.peaks,
     external: input.external,
-  }
+  })
 
   const config = checkConfig(input, ctx, rangeStart)
+  config.warnings.unshift(...closedDayWarnings({ ...ctx, coverages: input.coverages, peaks: input.peaks }))
   if (config.errors.length > 0) {
     return {
       status: 'config_invalida',

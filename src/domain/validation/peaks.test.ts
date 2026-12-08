@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SHIFT_CLOSE, SHIFT_OPEN, makeContext, makeEmployee, off, work } from '../scheduling/fixtures'
+import { SHIFT_CLOSE, SHIFT_OPEN, everyDay, makeContext, makeEmployee, off, work } from '../scheduling/fixtures'
 import type { Peak } from '../scheduling/types'
 import { computePeaks, peakMissing, peakProblem, peaksOn } from './peaks'
 import { validateSchedule } from './validateSchedule'
@@ -51,4 +51,33 @@ describe('problemas no cadastro do pico', () => {
     ['depois do fechamento', peak({ start: 1080, end: 1200 }), 'error'],
     ['nenhum turno cobre a janela', peak({ start: 480, end: 1080 }), 'warn'],
   ] as const)('%s', (_n, p, level) => expect(peakProblem(p, open)?.level).toBe(level))
+})
+
+describe('dia em que a loja fecha', () => {
+  const SUN = '2026-03-08'
+  const week = { rangeStart: MON, rangeEnd: SUN }
+  const hours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, isOpen: weekday !== 6, close: weekday === 6 ? null : 1170 }))
+  const closedCtx = makeContext({
+    employees: [makeEmployee('a')],
+    coverages: everyDay(SHIFT_OPEN.id, 1),
+    peaks: [peak({ weekday: 6 })],
+    storeHours: hours,
+  })
+
+  it('cobertura e pico do dia fechado não viram falta e geram um aviso', () => {
+    const r = validateSchedule(closedCtx, [], week)
+    expect(r.deficits.some((d) => d.date === SUN)).toBe(false)
+    expect(r.coverage.some((c) => c.date === SUN)).toBe(false)
+    expect(r.peaks).toEqual([])
+    expect(r.deficits.some((d) => d.date === MON)).toBe(true) // dia aberto continua contando
+    const w = r.warnings.filter((x) => x.code === 'COBERTURA_DIA_FECHADO')
+    expect(w).toHaveLength(1)
+    expect(w[0]?.message).toContain('Domingo')
+  })
+
+  it('sem horário cadastrado, nada muda', () => {
+    const r = validateSchedule({ ...closedCtx, storeHours: [] }, [], week)
+    expect(r.deficits.some((d) => d.date === SUN)).toBe(true)
+    expect(r.warnings.some((x) => x.code === 'COBERTURA_DIA_FECHADO')).toBe(false)
+  })
 })

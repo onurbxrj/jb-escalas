@@ -12,6 +12,7 @@ import type {
   Warning,
   WorkRule,
 } from '../scheduling/types'
+import { closedDayWarnings, openDaysOnly } from './closedDays'
 import { computePeaks } from './peaks'
 import { holds, postFits, postOf } from '../scheduling/posts'
 
@@ -322,7 +323,7 @@ export function computeCoverage(
   const empById = new Map(ctx.employees.map((e) => [e.id, e]))
   const cells: CoverageCell[] = []
   const deficits: Deficit[] = []
-  const rowsByWeekday = sortedRowsByWeekday(ctx.coverages)
+  const rowsByWeekday = sortedRowsByWeekday(openDaysOnly(ctx).coverages)
   // (2) índice por data: evita varrer todas as entradas a cada dia
   const workingByDate = new Map<DateStr, Entry[]>()
   for (const e of entries) {
@@ -373,12 +374,13 @@ export function computeCoverage(
 }
 
 export function validateSchedule(
-  ctx: ScheduleContext,
+  raw: ScheduleContext,
   entries: Entry[],
   range: DateRange,
 ): ValidationResult {
   const conflicts: Violation[] = []
-  const warnings: Warning[] = []
+  const warnings: Warning[] = closedDayWarnings(raw)
+  const ctx = openDaysOnly(raw)
   const shiftById = new Map(ctx.shifts.map((s) => [s.id, s]))
   const hoursByEmployee: Record<string, number> = {}
   const empIds = new Set(ctx.employees.map((e) => e.id))
