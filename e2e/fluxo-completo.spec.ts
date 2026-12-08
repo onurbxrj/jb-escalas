@@ -595,6 +595,59 @@ test.describe.serial('JB Escalas — fluxo completo', () => {
     }
   })
 
+  test('edita o horário de funcionamento pelo menu da loja e pela página da loja', async ({ page }) => {
+    const name = `Loja Horário ${rand}`
+    await login(page, 'admin@demo.local')
+    await page.getByRole('link', { name: 'Lojas' }).click()
+    await page.getByRole('button', { name: 'Nova loja' }).click()
+    await page.getByLabel('Nome da loja').fill(name)
+    await page.getByLabel('Código interno').fill(`HR${rand}`)
+    await page.getByRole('button', { name: 'Salvar loja' }).click()
+    await expect(page.getByRole('link', { name })).toBeVisible()
+
+    // pelo menu ⋯ da lista
+    await page.getByRole('button', { name: `Ações da loja ${name}` }).click()
+    await page.getByRole('menuitem', { name: 'Editar horário' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Abertura Segunda').fill('08:00')
+    await dialog.getByLabel('Fechamento Segunda').fill('18:00')
+    await dialog.getByRole('button', { name: 'Copiar segunda para terça a sexta' }).click()
+    await expect(dialog.getByLabel('Abertura Sexta')).toHaveValue('08:00')
+    await expect(dialog.getByLabel('Fechamento Sexta')).toHaveValue('18:00')
+    await dialog.getByLabel('Abre Domingo').uncheck()
+    await expect(dialog.getByLabel('Abertura Domingo')).toHaveCount(0)
+    await dialog.getByLabel('Fechamento Sábado').fill('06:00')
+    await dialog.getByRole('button', { name: 'Salvar horário' }).click()
+    await expect(dialog.getByText('O fechamento deve ser depois da abertura.')).toBeVisible()
+    await dialog.getByLabel('Fechamento Sábado').fill('13:00')
+    await dialog.getByRole('button', { name: 'Salvar horário' }).click()
+    await expect(dialog).toHaveCount(0)
+
+    // a página da loja mostra o novo horário e também permite editar
+    await page.getByRole('link', { name }).click()
+    const card = page.locator('dl').first()
+    await expect(card.getByText('08:00 às 18:00')).toHaveCount(5)
+    await expect(card.getByText('07:00 às 13:00')).toBeVisible()
+    await expect(card.getByText('Fechada')).toBeVisible()
+    await page.getByRole('button', { name: 'Editar horário' }).click()
+    await expect(dialog.getByLabel('Abertura Segunda')).toHaveValue('08:00')
+    await dialog.getByLabel('Abre Domingo').check()
+    await dialog.getByLabel('Abertura Domingo').fill('09:00')
+    await dialog.getByLabel('Fechamento Domingo').fill('12:00')
+    await dialog.getByRole('button', { name: 'Salvar horário' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(card.getByText('09:00 às 12:00')).toBeVisible()
+    await expect(card.getByText('Fechada')).toHaveCount(0)
+  })
+
+  test('gestor vê o horário da loja, mas não edita', async ({ page }) => {
+    await login(page, 'gestor@demo.local')
+    await page.getByRole('link', { name: 'Lojas' }).click()
+    await page.getByRole('link', { name: 'Peixaria JB de Bangu' }).click()
+    await expect(page.getByRole('heading', { name: 'Horário de funcionamento' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Editar horário' })).toHaveCount(0)
+  })
+
   test('simulador calcula o exemplo do enunciado', async ({ page }) => {
     await login(page, 'admin@demo.local')
     await page.getByRole('link', { name: 'Simulador 5x2' }).click()

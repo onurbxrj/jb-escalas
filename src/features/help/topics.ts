@@ -38,8 +38,11 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Informe o nome e um código curto (ex.: BANGU).',
       'Marque os dias em que a loja abre e o horário de abertura e fechamento.',
       'Dias fechados não recebem cobertura nem escalas de trabalho.',
+      'Para mudar só o horário, use "Editar horário" no menu ⋯ da loja ou na página da loja. O botão "Copiar segunda para terça a sexta" agiliza o preenchimento.',
     ],
     faq: [
+      { q: 'O que acontece com as escalas quando mudo o horário?', a: 'As próximas escalas e a revisão dos rascunhos passam a usar o novo horário: no dia fechado ninguém é escalado e a cobertura daquele dia é ignorada. Escalas aprovadas não mudam.' },
+      { q: 'Quem pode alterar o horário?', a: 'Somente administradores. O gestor vê o horário na página da loja e pode pedir a alteração a um administrador.' },
       { q: 'Posso apagar uma loja?', a: 'Não: para preservar o histórico, a loja é inativada. Ela some dos filtros de nova escala, mas as escalas antigas continuam consultáveis.' },
     ],
   },

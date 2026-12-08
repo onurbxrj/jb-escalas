@@ -24,5 +24,6 @@
 - [x] **F9** Escala manual, mover/arrastar, pincel, incluir e retirar funcionário
 - [x] **F10** Dias e horários de pico (migration 9)
 - [x] **F11** Folguista entre lojas: dias fixos, só onde falta na loja coberta, origem completa depois, funções extras (migration 11)
+- [x] **F12** Editar horário de funcionamento: modal próprio pelo menu ⋯ da loja e pela página da loja (só admin), copiar segunda para terça a sexta, ao menos um dia aberto
 - [ ] **Pendente (humano)** Validação das regras pelo RH; projeto Supabase na nuvem; primeiro admin; deploy
 - [ ] **Melhorias futuras** logotipo enviado pela empresa (hoje: marca "JB" desenhada); inspeção visual da impressão em papel; e2e de ausências/transferência/feriados; divisão do bundle principal (~830 kB)
