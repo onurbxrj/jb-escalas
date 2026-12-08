@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FolderOpen, MoreHorizontal, Pencil, Plus, Power, Store as StoreIcon } from 'lucide-react'
+import { Clock, FolderOpen, MoreHorizontal, Pencil, Plus, Power, Store as StoreIcon } from 'lucide-react'
 import { useState } from 'react'
-import { useFieldArray, useForm } from 'react-hook-form'
+import { FormProvider, useForm } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router'
 import { z } from 'zod'
 import { useAuth } from '@/app/auth'
@@ -23,19 +23,13 @@ import {
   tableCls,
   useToast,
 } from '@/components/ui'
-import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { friendlyError } from '@/lib/supabase'
 import { listStoreHours, listStores, saveStore, setStoreActive } from '@/services/db'
+import { HoursFields, StoreHoursForm } from './StoreHours'
+import { checkHours, hourSchema, toHourInput, toHourValues } from './hours'
 import type { Store } from '@/services/db'
-
-const hourSchema = z.object({
-  weekday: z.number(),
-  is_open: z.boolean(),
-  open_time: z.string(),
-  close_time: z.string(),
-})
 
 const schema = z
   .object({
@@ -45,26 +39,8 @@ const schema = z
     notes: z.string(),
     hours: z.array(hourSchema),
   })
-  .superRefine((v, ctx) => {
-    v.hours.forEach((h, i) => {
-      if (h.is_open && (!h.open_time || !h.close_time || h.close_time <= h.open_time)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['hours', i, 'close_time'],
-          message: 'O fechamento deve ser depois da abertura.',
-        })
-      }
-    })
-  })
+  .superRefine((v, ctx) => checkHours(v.hours, ctx, ['hours']))
 type FormValues = z.infer<typeof schema>
-
-const defaultHours = () =>
-  Array.from({ length: 7 }, (_, weekday) => ({
-    weekday,
-    is_open: true,
-    open_time: '07:00',
-    close_time: weekday === 6 ? '14:00' : '19:00',
-  }))
 
 function StoreForm({ store, onDone, onCancel }: { store: Store | null; onDone: () => void; onCancel: () => void }) {
   const [error, setError] = useState<string | null>(null)
@@ -76,86 +52,56 @@ function StoreForm({ store, onDone, onCancel }: { store: Store | null; onDone: (
       code: store?.code ?? '',
       manager_name: store?.manager_name ?? '',
       notes: store?.notes ?? '',
-      hours: hoursQ.data
-        ? defaultHours().map((d) => {
-            const h = hoursQ.data?.find((x) => x.weekday === d.weekday)
-            return h
-              ? { weekday: d.weekday, is_open: h.is_open, open_time: h.open_time?.slice(0, 5) ?? '', close_time: h.close_time?.slice(0, 5) ?? '' }
-              : d
-          })
-        : defaultHours(),
+      hours: toHourValues(hoursQ.data),
     },
   })
-  const { fields } = useFieldArray({ control: form.control, name: 'hours' })
   const errors = form.formState.errors
 
   if (store && hoursQ.loading) return <Skeleton className="h-64" />
 
   return (
-    <form
-      noValidate
-      className="space-y-3"
-      onSubmit={form.handleSubmit(async (v) => {
-        setError(null)
-        try {
-          await saveStore(
-            store?.id ?? null,
-            { name: v.name.trim(), code: v.code.trim().toUpperCase(), manager_name: v.manager_name.trim() || null, notes: v.notes.trim() || null, active: store?.active ?? true },
-            v.hours.map((h) => ({ weekday: h.weekday, is_open: h.is_open, open_time: h.open_time || null, close_time: h.close_time || null })),
-          )
-          onDone()
-        } catch (e) {
-          setError(friendlyError(e))
-        }
-      })}
-    >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Nome da loja" required error={errors.name?.message}>
-          {(id) => <Input id={id} {...form.register('name')} />}
-        </Field>
-        <Field label="Código interno" required error={errors.code?.message}>
-          {(id) => <Input id={id} {...form.register('code')} />}
-        </Field>
-        <Field label="Responsável" className="sm:col-span-2">
-          {(id) => <Input id={id} {...form.register('manager_name')} />}
-        </Field>
-      </div>
-
-      <fieldset className="rounded-control border border-line p-3">
-        <legend className="px-1 text-body font-medium">Horário de funcionamento</legend>
-        <div className="space-y-2">
-          {fields.map((f, i) => {
-            const open = form.watch(`hours.${i}.is_open`)
-            return (
-              <div key={f.id} className="grid grid-cols-[1fr_auto] items-center gap-2 text-body sm:grid-cols-[6rem_auto_1fr_1fr]">
-                <span>{WEEKDAY_LABELS[i]}</span>
-                <label className="flex items-center gap-1">
-                  <input type="checkbox" {...form.register(`hours.${i}.is_open`)} /> Abre
-                </label>
-                <Input type="time" aria-label={`Abertura ${WEEKDAY_LABELS[i]}`} disabled={!open} {...form.register(`hours.${i}.open_time`)} />
-                <div>
-                  <Input type="time" aria-label={`Fechamento ${WEEKDAY_LABELS[i]}`} disabled={!open} {...form.register(`hours.${i}.close_time`)} />
-                  {errors.hours?.[i]?.close_time && (
-                    <p role="alert" className="text-caption text-danger-fg">
-                      {errors.hours[i]?.close_time?.message}
-                    </p>
-                  )}
-                </div>
-              </div>
+    <FormProvider {...form}>
+      <form
+        noValidate
+        className="space-y-3"
+        onSubmit={form.handleSubmit(async (v) => {
+          setError(null)
+          try {
+            await saveStore(
+              store?.id ?? null,
+              { name: v.name.trim(), code: v.code.trim().toUpperCase(), manager_name: v.manager_name.trim() || null, notes: v.notes.trim() || null, active: store?.active ?? true },
+              toHourInput(v.hours),
             )
-          })}
+            onDone()
+          } catch (e) {
+            setError(friendlyError(e))
+          }
+        })}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Nome da loja" required error={errors.name?.message}>
+            {(id) => <Input id={id} {...form.register('name')} />}
+          </Field>
+          <Field label="Código interno" required error={errors.code?.message}>
+            {(id) => <Input id={id} {...form.register('code')} />}
+          </Field>
+          <Field label="Responsável" className="sm:col-span-2">
+            {(id) => <Input id={id} {...form.register('manager_name')} />}
+          </Field>
         </div>
-      </fieldset>
 
-      <Field label="Observações">{(id) => <Textarea id={id} {...form.register('notes')} />}</Field>
-      {error && <ErrorBox message={error} />}
-      <ModalActions>
-        <Button onClick={onCancel}>Cancelar</Button>
-        <Button type="submit" variant="primary" loading={form.formState.isSubmitting}>
-          Salvar loja
-        </Button>
-      </ModalActions>
-    </form>
+        <HoursFields />
+
+        <Field label="Observações">{(id) => <Textarea id={id} {...form.register('notes')} />}</Field>
+        {error && <ErrorBox message={error} />}
+        <ModalActions>
+          <Button onClick={onCancel}>Cancelar</Button>
+          <Button type="submit" variant="primary" loading={form.formState.isSubmitting}>
+            Salvar loja
+          </Button>
+        </ModalActions>
+      </form>
+    </FormProvider>
   )
 }
 
@@ -166,6 +112,7 @@ export function StoresPage() {
   const [search, setSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
   const [editing, setEditing] = useState<Store | 'new' | null>(null)
+  const [editingHours, setEditingHours] = useState<Store | null>(null)
   const [toggle, setToggle] = useState<Store | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const q = useAsync(listStores, [])
@@ -245,6 +192,7 @@ export function StoresPage() {
                         ...(isAdmin
                           ? [
                               { label: 'Editar', icon: <Pencil className="size-4" aria-hidden />, onSelect: () => setEditing(s) },
+                              { label: 'Editar horário', icon: <Clock className="size-4" aria-hidden />, onSelect: () => setEditingHours(s) },
                               { label: s.active ? 'Inativar' : 'Reativar', danger: s.active, icon: <Power className="size-4" aria-hidden />, onSelect: () => setToggle(s) },
                             ]
                           : []),
@@ -267,6 +215,18 @@ export function StoresPage() {
               setEditing(null)
               toast.success('Loja salva')
               void q.reload()
+            }}
+          />
+        )}
+      </Modal>
+      <Modal open={editingHours !== null} title={`Editar horário · ${editingHours?.name ?? ''}`} onClose={() => setEditingHours(null)} wide>
+        {editingHours && (
+          <StoreHoursForm
+            storeId={editingHours.id}
+            onCancel={() => setEditingHours(null)}
+            onDone={() => {
+              setEditingHours(null)
+              toast.success('Horário salvo')
             }}
           />
         )}

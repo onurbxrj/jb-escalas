@@ -1,6 +1,8 @@
-import { CalendarPlus, CheckCircle2, ChevronRight, Circle, Store as StoreIcon } from 'lucide-react'
+import { CalendarPlus, CheckCircle2, ChevronRight, Circle, Clock, Store as StoreIcon } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, Skeleton } from '@/components/ui'
+import { useAuth } from '@/app/auth'
+import { Badge, Button, Card, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useToast } from '@/components/ui'
 import { WEEKDAY_LABELS, dmy, startOfWeek } from '@/domain/calculations/dates'
 import { STATUS_LABEL } from '@/domain/scheduling/labels'
 import { STATUS_TONE } from '@/features/schedules/ScheduleParts'
@@ -10,12 +12,16 @@ import { getStore, listCoverage, listEmployees, listStoreHours } from '@/service
 import { floaterLine } from '@/features/schedules/floaterText'
 import { todayInSaoPaulo } from '@/lib/today'
 import { listSchedules, storeFloaters } from '@/services/schedules'
+import { StoreHoursForm } from './StoreHours'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export function StoreDetailPage() {
   const { id = '' } = useParams()
   const lookups = useLookups()
+  const { isAdmin } = useAuth()
+  const toast = useToast()
+  const [editingHours, setEditingHours] = useState(false)
   const q = useAsync(async () => {
     const [store, hours, employees, coverage, schedules, floaters] = await Promise.all([getStore(id), listStoreHours(id), listEmployees(id), listCoverage(id), listSchedules(id), storeFloaters(id, startOfWeek(todayInSaoPaulo()))])
     return { store, hours, employees, coverage, schedules, floaters }
@@ -76,7 +82,14 @@ export function StoreDetailPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-2 text-heading font-semibold">Horário de funcionamento</h2>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-heading font-semibold">Horário de funcionamento</h2>
+            {isAdmin && (
+              <Button size="sm" onClick={() => setEditingHours(true)}>
+                <Clock className="size-4" aria-hidden /> Editar horário
+              </Button>
+            )}
+          </div>
           <dl className="divide-y divide-line text-body">
             {WEEKDAY_LABELS.map((label, wd) => {
               const h = hours.find((x) => x.weekday === wd)
@@ -124,6 +137,20 @@ export function StoreDetailPage() {
           <p className="text-caption text-muted-strong">Gere primeiro as lojas cobertas e depois a loja de origem: assim a semana do folguista fecha sem sobra nem falta.</p>
         </Card>
       )}
+
+      <Modal open={editingHours} title={`Editar horário · ${store.name}`} onClose={() => setEditingHours(false)} wide>
+        {editingHours && (
+          <StoreHoursForm
+            storeId={id}
+            onCancel={() => setEditingHours(false)}
+            onDone={() => {
+              setEditingHours(false)
+              toast.success('Horário salvo')
+              void q.reload()
+            }}
+          />
+        )}
+      </Modal>
 
       <Card>
         <div className="mb-2 flex items-center justify-between">

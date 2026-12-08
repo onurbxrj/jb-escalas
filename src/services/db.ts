@@ -55,15 +55,20 @@ export async function saveStore(
   } else {
     storeId = unwrap(await supabase.from('stores').insert(values).select('id').single()).id
   }
+  await saveStoreHours(storeId as string, hours)
+  return storeId as string
+}
+
+/** Grava os 7 dias de uma vez (upsert por loja + dia). Dia fechado fica sem horário. */
+export async function saveStoreHours(storeId: string, hours: HourInput[]) {
   const rows = hours.map((h) => ({
-    store_id: storeId as string,
+    store_id: storeId,
     weekday: h.weekday,
     is_open: h.is_open,
     open_time: h.is_open ? h.open_time : null,
     close_time: h.is_open ? h.close_time : null,
   }))
   unwrap(await supabase.from('store_hours').upsert(rows, { onConflict: 'store_id,weekday' }).select())
-  return storeId as string
 }
 
 export const setStoreActive = async (id: string, active: boolean) =>

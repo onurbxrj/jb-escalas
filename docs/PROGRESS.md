@@ -71,6 +71,9 @@ Menu do usuário → Meu perfil: trocar o próprio nome (função `update_my_pro
 ## Folguista entre lojas (2026-12-04)
 Folguista com loja de origem, lojas cobertas, dias fixos e funções extras (só admin). Cada loja gera a sua escala somando o trabalho das outras lojas; "Em outra loja" na grade e nos documentos; função do dia na célula; assistente mostra os folguistas e a ordem de geração; detalhe da loja lista quem cobre. Verificado: typecheck, lint, `npm test` (230), `test:audit` (9, com cenários de trabalho em outra loja e de folguistas), `test:db` (40), `test:e2e` (18) e `test:visual` (13) e `build`.
 
+## Editar horário de funcionamento (2026-12-08)
+"Editar horário" no menu ⋯ da lista de lojas e no cartão de horário da página da loja (só administrador; o gestor só vê, como já previa a RLS). Modal com os 7 dias, "Copiar segunda para terça a sexta", dia fechado sem campos de hora, fechamento depois da abertura e ao menos um dia aberto; aviso de que próximas escalas e a revisão de rascunhos usam o novo horário e aprovadas não mudam. Mesmo editor dentro de "Nova loja"/"Editar loja" (`src/features/stores/StoreHours.tsx`, regras em `hours.ts`). Verificado: typecheck, lint, `npm test` (239), `test:db` (40), `test:e2e` (20) e `test:visual` (13).
+
 ## Limitações reais
 - **Regras trabalhistas demonstrativas**, não validadas: a aprovação oficial fica bloqueada até o RH validar. Nada aqui é parecer jurídico.
 - **Motor heurístico**: não garante o ótimo; nunca afirma inviabilidade sem prova agregada (ver `docs/AUDITORIA.md`).
