@@ -16,7 +16,8 @@ Mínimo por loja × dia da semana × setor × (função opcional) × turno. Um f
 Mínimo de pessoas de um setor de turno durante uma janela inteira (o intervalo conta como presença), recorrente por dia da semana ou em uma data; a data substitui o recorrente do mesmo setor. É meta: a falta entra no déficit e pede justificativa; nunca quebra folga, descanso ou jornada. A mesma pessoa pode atender pico e cobertura. A escala guarda o pico do momento em que foi gerada.
 
 ## Horário da loja e avisos
-- O gerador não escolhe por conta própria turno que termina depois do fechamento nem dia em que a loja fecha. Se a **cobertura mínima** pedir o turno nesse dia, ele é usado, com aviso.
+- O gerador não escolhe por conta própria turno que termina depois do fechamento. Se a **cobertura mínima** pedir o turno nesse dia, ele é usado, com aviso.
+- **Dia em que a loja fecha nunca recebe trabalho.** Cobertura mínima e pico cadastrados nesse dia são ignorados (gerador, editor e validação) e a escala mostra o aviso `COBERTURA_DIA_FECHADO`. A tela de cobertura não aceita valores em dia fechado e, ao salvar, zera os que sobraram.
 - Avisos (não bloqueiam): dia aberto sem cobertura, dia aberto sem ninguém escalado, turno além do horário e turno descartado pela regra (com o motivo).
 - Sem cobertura cadastrada, o selo não diz "cobertura atendida". O gerador **não** inventa meta: para ter equipe num dia, cadastre a cobertura.
 

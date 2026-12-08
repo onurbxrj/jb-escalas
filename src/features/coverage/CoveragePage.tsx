@@ -1,13 +1,13 @@
 import { ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { ActionBar, Button, Card, EmptyState, ErrorBox, Field, IconButton, PageHeader, Select, TableSkeleton, tableCls, useToast } from '@/components/ui'
+import { ActionBar, Alert, Button, Card, EmptyState, ErrorBox, Field, IconButton, PageHeader, Select, TableSkeleton, tableCls, useToast } from '@/components/ui'
 import { WEEKDAY_LABELS } from '@/domain/calculations/dates'
 import { PageHelp } from '@/features/help/PageHelp'
 import { useAsync } from '@/hooks/useAsync'
 import { useLookups } from '@/hooks/useLookups'
 import { friendlyError } from '@/lib/supabase'
-import { getStore, listCoverage, replaceCoverage } from '@/services/db'
+import { getStore, listCoverage, listStoreHours, replaceCoverage } from '@/services/db'
 
 interface PostRow {
   key: string
@@ -22,7 +22,7 @@ const keyOf = (d: string, r: string | null, s: string) => `${d}|${r ?? ''}|${s}`
 export function CoveragePage() {
   const { id = '' } = useParams()
   const lookups = useLookups()
-  const q = useAsync(async () => ({ store: await getStore(id), coverage: await listCoverage(id) }), [id])
+  const q = useAsync(async () => ({ store: await getStore(id), coverage: await listCoverage(id), hours: await listStoreHours(id) }), [id])
   const [rows, setRows] = useState<PostRow[]>([])
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -61,7 +61,10 @@ export function CoveragePage() {
   const rn = (x: string | null) => (x ? (lookups.roles.find((r) => r.id === x)?.name ?? '—') : 'Qualquer função')
   const sn = (x: string) => shifts.find((s) => s.id === x)?.name ?? lookups.shifts.find((s) => s.id === x)?.name ?? '—'
   const change = (fn: (r: PostRow[]) => PostRow[]) => { setRows(fn); setDirty(true); setSaved(false) }
-  const totals = WEEKDAY_LABELS.map((_, wd) => rows.reduce((s, r) => s + (r.counts[wd] ?? 0), 0))
+  // dia em que a loja fecha: não aceita cobertura (o gerador ignora) e salva zero
+  const closed = new Set(q.data.hours.filter((h) => !h.is_open).map((h) => h.weekday))
+  const totals = WEEKDAY_LABELS.map((_, wd) => (closed.has(wd) ? 0 : rows.reduce((s, r) => s + (r.counts[wd] ?? 0), 0)))
+  const leftover = [...closed].sort().filter((wd) => (q.data?.coverage ?? []).some((c) => c.weekday === wd && c.min_count > 0))
 
   return (
     <div className="space-y-4">
@@ -100,6 +103,12 @@ export function CoveragePage() {
         </div>
       </Card>
 
+      {leftover.length > 0 && (
+        <Alert tone="warn" title="Cobertura em dia em que a loja fecha">
+          A loja fecha em {leftover.map((wd) => WEEKDAY_LABELS[wd]).join(', ')}, mas há cobertura cadastrada nesse dia. Ela é ignorada ao gerar a escala. Salve a cobertura para limpar.
+        </Alert>
+      )}
+
       {rows.length === 0 ? (
         <EmptyState title="Nenhum posto configurado">Escolha setor e turno acima, clique em Adicionar e informe quantas pessoas são necessárias por dia. Sem isso, o gerador não sabe quem falta.</EmptyState>
       ) : (
@@ -108,7 +117,12 @@ export function CoveragePage() {
             <thead>
               <tr>
                 <th className={tableCls.th}>Setor / Função / Turno</th>
-                {WEEKDAY_LABELS.map((d) => <th key={d} className={`${tableCls.th} text-center`}>{d.slice(0, 3)}</th>)}
+                {WEEKDAY_LABELS.map((d, wd) => (
+                  <th key={d} className={`${tableCls.th} text-center`}>
+                    {d.slice(0, 3)}
+                    {closed.has(wd) && <div className="text-caption font-normal text-muted">Fechada</div>}
+                  </th>
+                ))}
                 <th className={tableCls.th}><span className="sr-only">Remover</span></th>
               </tr>
             </thead>
@@ -121,12 +135,12 @@ export function CoveragePage() {
                   </td>
                   {r.counts.map((n, wd) => (
                     <td key={wd} className={`${tableCls.td} text-center`}>
-                      <input
+                      {closed.has(wd) ? <span className="text-muted" title="A loja fecha neste dia">—</span> : <input
                         type="number" min={0} value={n}
                         aria-label={`${dn(r.department_id)} ${sn(r.shift_id)} ${WEEKDAY_LABELS[wd]}`}
                         className="min-h-10 w-14 rounded-control border border-line-strong px-1 text-center"
                         onChange={(e) => change((all) => all.map((x) => x.key === r.key ? { ...x, counts: x.counts.map((c, i) => i === wd ? Math.max(0, Math.floor(Number(e.target.value) || 0)) : c) } : x))}
-                      />
+                      />}
                     </td>
                   ))}
                   <td className={tableCls.td}>
@@ -148,8 +162,8 @@ export function CoveragePage() {
         <h2 className="mb-2 font-semibold">Duplicar um dia para outro</h2>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Copiar de">{(fid) => <Select id={fid} value={copy.from} onChange={(e) => setCopy({ ...copy, from: e.target.value })}>{WEEKDAY_LABELS.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select>}</Field>
-          <Field label="Para">{(fid) => <Select id={fid} value={copy.to} onChange={(e) => setCopy({ ...copy, to: e.target.value })}>{WEEKDAY_LABELS.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select>}</Field>
-          <Button disabled={copy.from === copy.to} onClick={() => change((all) => all.map((r) => ({ ...r, counts: r.counts.map((c, i) => (i === Number(copy.to) ? (r.counts[Number(copy.from)] ?? 0) : c)) })))}>Duplicar</Button>
+          <Field label="Para">{(fid) => <Select id={fid} value={copy.to} onChange={(e) => setCopy({ ...copy, to: e.target.value })}>{WEEKDAY_LABELS.map((d, i) => <option key={d} value={i} disabled={closed.has(i)}>{d}{closed.has(i) ? ' (fechada)' : ''}</option>)}</Select>}</Field>
+          <Button disabled={copy.from === copy.to || closed.has(Number(copy.to))} onClick={() => change((all) => all.map((r) => ({ ...r, counts: r.counts.map((c, i) => (i === Number(copy.to) ? (r.counts[Number(copy.from)] ?? 0) : c)) })))}>Duplicar</Button>
         </div>
       </Card>
 
@@ -157,11 +171,11 @@ export function CoveragePage() {
       <ActionBar>
         <span role="status" className={`text-body ${dirty ? 'font-semibold text-warn-fg' : 'text-success-fg'}`}>{dirty ? 'Há alterações não salvas.' : saved ? 'Cobertura salva.' : ''}</span>
         <Button
-          variant="primary" loading={saving} disabled={!dirty}
+          variant="primary" loading={saving} disabled={!dirty && leftover.length === 0}
           onClick={async () => {
             setSaving(true); setError(null)
             try {
-              await replaceCoverage(id, rows.flatMap((r) => r.counts.map((min_count, weekday) => ({ weekday, department_id: r.department_id, job_role_id: r.job_role_id, shift_id: r.shift_id, min_count }))))
+              await replaceCoverage(id, rows.flatMap((r) => r.counts.map((n, weekday) => ({ weekday, department_id: r.department_id, job_role_id: r.job_role_id, shift_id: r.shift_id, min_count: closed.has(weekday) ? 0 : n }))))
               setSaved(true); setDirty(false)
               await q.reload()
             } catch (e) { setError(friendlyError(e)) } finally { setSaving(false) }

@@ -394,6 +394,19 @@ describe('horário da loja, turnos descartados e domingos (caso VK)', () => {
     expect(codes(r)).not.toContain('LOJA_SEM_EQUIPE')
   })
 
+  it('cobertura e pico cadastrados em dia fechado são ignorados, com aviso', () => {
+    const closed = hours.map((h) => (h.weekday === 6 ? { ...h, isOpen: false, close: null } : h))
+    const sundayPeak = { departmentId: 'peixaria', weekday: 6, date: null, start: 600, end: 780, minCount: 2 }
+    const r = generateSchedule({ ...base, storeHours: closed, peaks: [sundayPeak] })
+    expect(r.entries.some((e) => e.date === '2026-12-13' && e.kind === 'trabalho')).toBe(false)
+    expect(r.deficits.filter((d) => d.date === '2026-12-13')).toEqual([])
+    expect(r.peaks.filter((p) => p.date === '2026-12-13')).toEqual([])
+    const w = r.warnings.filter((x) => x.code === 'COBERTURA_DIA_FECHADO')
+    expect(w).toHaveLength(1)
+    expect(w[0]?.message).toContain('Domingo')
+    expect(r.status).toBe('viavel')
+  })
+
   it('não escolhe por conta própria turno que termina depois do fechamento', () => {
     // quarta a loja fecha 13:45 e não há turno que caiba: ninguém é escalado nesse dia
     const early = hours.map((h) => (h.weekday === 2 ? { ...h, close: 825 } : h))
